@@ -123,7 +123,13 @@ robotics/sensor            сенсор і макет
 ## 6. Інтерфейс A ↔ B (конкретно)
 
 ```python
-from math.detector import Detector, siem_alert
+# Увага: папку math/ НЕ можна імпортувати як пакет — `math` це вбудований модуль Python.
+# Тому бекенд додає math/ у sys.path і імпортує модуль напряму (так зроблено в backend/app/main.py):
+import sys
+from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[2] / "math"))
+
+from detector import Detector, siem_alert
 
 det = Detector(osc="ocxo", sector="energy")   # один на приймач, живе в пам'яті сервера
 
