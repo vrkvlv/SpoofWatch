@@ -2,11 +2,19 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from typing import Optional
+
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[2] / "math"))
+
+from detector import Detector, siem_alert
+from backend.siem.wazuh import send_to_wazuh
 
 DEFAULT_OSCILLATOR = "ocxo"
 DEFAULT_SECTOR = "energy"
 MAX_EVENTS_HISTORY = 100
-SIMULATED_DRIFT_THRESHOLD_S = 0.0000015 # 1.5 microseconds in seconds
 
 app = FastAPI(
     title="SpoofWatch Backend API",
@@ -25,15 +33,19 @@ app.add_middleware(
 
 class MeasurementIn(BaseModel):
     site_id: str
-    site_name: str= "" 
-    sector: str = DEFAULT_SECTOR      # energy / telecom / port
-    osc: str = DEFAULT_OSCILLATOR     # clock type
-    lat: float                        # latitude for the map
-    lon: float                        #  longitude for the map
-    time_error: float                 # GNSS vs local clock difference in seconds
-    cn0_std: float       # signal strength spread across satellites in dB-Hz
-    pos_jump: float      # position jump of static receiver in meters
-    osnma_ok: float      # 1 if Galileo OSNMA passed, 0 if failed
+    seq: Optional[int] = None
+    gnss_utc: Optional[str] = None
+    time_error: Optional[float] = None
+    cn0_std: Optional[float] = None
+    pos_jump: Optional[float] = None
+    osnma_ok: Optional[int] = None
+    fix: Optional[bool] = None
+    sats: Optional[int] = None
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    site_name: str = ""
+    sector: str = DEFAULT_SECTOR
+    osc: str = DEFAULT_OSCILLATOR
 
 
 detectors = {}    # site_id -> Detector
@@ -41,46 +53,21 @@ sites_state = {}  # site_id -> last state
 events_log = []   # list of alerts
 
 
-# TODO:  replace this MOCK by math.detector.Detector from Cyber A
-class MockDetector:
-    """MOCK detector used until Cyber A merges math/detector.py into main."""
-
-    def __init__(self, osc=DEFAULT_OSCILLATOR, sector=DEFAULT_SECTOR):
-        self.osc = osc
-        self.sector = sector
-
-    def step(self, time_error, cn0_std, pos_jump, osnma_ok):
-        """MOCK receives measurements and determines if to trust"""
-        if osnma_ok == 0 or abs(time_error) > SIMULATED_DRIFT_THRESHOLD_S:
-            return {
-                "z": 4.8,
-                "p_attack": 0.97,
-                "verdict": "distrust",
-                "reasons": ["Galileo OSNMA check failed", f"Time error {time_error * 1e6:.2f} us exceeds threshold"],
-                "holdover_min": 11.0,
-            }
-        return {
-            "z": 0.2,
-            "p_attack": 0.02,
-            "verdict": "trust",
-            "reasons": ["Galileo OSNMA verified", "Clock drift within tolerance"],
-            "holdover_min": 240.0,
-        }
-
-
 def get_or_create_detector(site_id, osc, sector):
     """Called by receive_measurement; gets or creates a detector for the site"""
     if site_id not in detectors:
-        # TODO:  replace MockDetector with  Detector
-        detectors[site_id] = MockDetector(osc=osc, sector=sector)
+        safe_sector = sector if sector in ("energy", "telecom") else DEFAULT_SECTOR
+        safe_osc = osc if osc in ("tcxo", "ocxo", "rubidium") else DEFAULT_OSCILLATOR
+        detectors[site_id] = Detector(osc=safe_osc, sector=safe_sector)
     return detectors[site_id]
 
 
 def send_alert(site_id, verdict):
-    """Called by receive_measurement; sends non-trust alerts to SIEM."""
-    # TODO: connect real Wazuh webhook from backend/siem/
-    print(f"[SIEM] Alert for {site_id}: {verdict['verdict']} (p={verdict['p_attack']})")
-
+    """Called by receive_measurement; builds SIEM alert JSON and sends to Wazuh."""
+    alert_payload = siem_alert(site_id, verdict)
+    sent = send_to_wazuh(alert_payload)
+    print(f"[SIEM] Sent to Wazuh ({sent}): {alert_payload}")
+    
 
 # API routes
 @app.get("/health")
@@ -124,7 +111,7 @@ def receive_measurement(data: MeasurementIn):
 
 @app.get("/sites")
 def list_sites():
-    """Returns current state of all monitored sites."""
+    """Called by frontend map; Returns current state of all monitored sites."""
     return list(sites_state.values())
 
 
@@ -138,5 +125,5 @@ def get_site(site_id: str):
 
 @app.get("/events")
 def list_events():
-    """Returns recent suspect/distrust events."""
+    """Called by frontend event feed;Returns recent suspect/distrust events."""
     return events_log
