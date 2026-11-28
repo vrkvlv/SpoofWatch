@@ -30,6 +30,7 @@ import { buildWazuhSiemPayload } from '@/services/api';
 import { UI_COPY, type UiLang } from '@/data/i18n';
 import { ClockConeChart } from '@/components/ClockConeChart';
 import AeroShards from '@/components/ui/AeroShards';
+import { AeroShardsFallback } from '@/components/ui/AeroShardsFallback';
 import StrokeText from '@/components/ui/StrokeText';
 import type { RocProfileId } from '@/components/LeftPageSidebar';
 import { cn } from '@/lib/utils';
@@ -87,6 +88,9 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
 }) => {
   const [openDrawer, setOpenDrawer] = useState<DetailDrawerId>(null);
   const [copiedSiem, setCopiedSiem] = useState(false);
+  const [useWebGpuFallback, setUseWebGpuFallback] = useState<boolean>(
+    () => typeof navigator === 'undefined' || !('gpu' in navigator)
+  );
   const t = UI_COPY[lang];
 
   // Close drawer smoothly when switching top pages or pressing Escape
@@ -194,36 +198,40 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
         activePage === 'general' ? 'border-transparent' : 'border border-[#A855F7]/15'
       )}
     >
-      {/* Interactive WebGPU AeroShards placed directly behind the SpoofWatch hero & cards */}
+      {/* Interactive WebGPU AeroShards with automatic Canvas 2D fallback for Firefox / non-WebGPU browsers */}
       {activePage === 'general' && (
         <div className="pointer-events-none absolute inset-0 z-0">
-          <AeroShards
-            shardColor="#896ABD"
-            accentColor="#A855F7"
-            placement="full"
-            material="glass"
-            markers="plus"
-            count={1300}
-            depthOfField={0.75}
-            vignette={0.3}
-            mouseInteraction
-            pulseOnClick
-            holdToGather
-            lightMode={false}
-            shardSize={1}
-            spread={1}
-            twist={1}
-            billow={1}
-            speed={1}
-            scale={1}
-            glow={0.35}
-            grain={0.06}
-            intro
-            mouseStrength={0.6}
-            parallax={0.5}
-            paused={false}
-            onError={(err) => console.error('[AeroShards]', err)}
-          />
+          {useWebGpuFallback ? (
+            <AeroShardsFallback shardColor="#896ABD" accentColor="#A855F7" />
+          ) : (
+            <AeroShards
+              shardColor="#896ABD"
+              accentColor="#A855F7"
+              placement="full"
+              material="glass"
+              markers="plus"
+              count={1300}
+              depthOfField={0.75}
+              vignette={0.3}
+              mouseInteraction
+              pulseOnClick
+              holdToGather
+              lightMode={false}
+              shardSize={1}
+              spread={1}
+              twist={1}
+              billow={1}
+              speed={1}
+              scale={1}
+              glow={0.35}
+              grain={0.06}
+              intro
+              mouseStrength={0.6}
+              parallax={0.5}
+              paused={false}
+              onError={() => setUseWebGpuFallback(true)}
+            />
+          )}
         </div>
       )}
 
