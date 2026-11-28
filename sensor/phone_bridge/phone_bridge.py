@@ -3,12 +3,14 @@
 An Android app (e.g. GPSd Forwarder) sends the phone's NMEA over UDP to this laptop.
 Once per fix (GGA) we build one measurement for the server:
   cn0_std      spread of satellite SNR (dB-Hz) from GSV since the previous fix
-  pos_jump_m   distance from the reference point (average of the first REF_FIXES fixes)
+  pos_jump     distance from the reference point: --ref-lat/--ref-lon if given (preferred),
+               else the average of the first REF_FIXES fixes (threat model T6: if an attack is
+               already running at start, that average is poisoned and pos_jump stays near 0)
   time_error   null: a phone has no PPS, its NMEA time jitters by tens of ms
   osnma_ok     null: the phone does not report OSNMA
   lat, lon     reference point (or current fix until it exists), for the map
 
-Run:   python3 phone_bridge.py --server http://<backend>:8000/measurements
+Run:   python3 phone_bridge.py --server http://<backend>:8000/measurements --ref-lat 50.4647 --ref-lon 30.5190
 Test:  python3 phone_bridge.py --replay sample.nmea
 """
 import argparse
@@ -16,6 +18,7 @@ import json
 import math
 import socket
 import statistics
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -58,11 +61,11 @@ class Bridge:
     """Turns an NMEA stream into one measurement dict per fix.
     Created by: main. Calls: nothing outside this file."""
 
-    def __init__(self, site_id):
+    def __init__(self, site_id, ref=None):
         self.site_id = site_id
         self.snr = []
         self.ref_sum = [0.0, 0.0, 0]
-        self.ref = None
+        self.ref = ref            # (lat, lon) surveyed by hand, or None to average the first fixes
         self.seq = 0
         self.date = None          # (yyyy, mm, dd) from the last RMC, GGA carries only the time
 
@@ -173,9 +176,17 @@ def main():
     ap.add_argument("--replay", help="read NMEA from a file instead of UDP")
     ap.add_argument("--rate", type=float, default=0, help="replay speed, fixes per second")
     ap.add_argument("--save", help="also append every raw NMEA line to this file")
+    ap.add_argument("--ref-lat", type=float, help="reference latitude, deg (e.g. from a map)")
+    ap.add_argument("--ref-lon", type=float, help="reference longitude, deg")
     args = ap.parse_args()
 
-    bridge = Bridge(args.site)
+    if (args.ref_lat is None) != (args.ref_lon is None):
+        ap.error("give both --ref-lat and --ref-lon, or neither")
+    ref = (args.ref_lat, args.ref_lon) if args.ref_lat is not None else None
+    if ref is None:
+        print(f"no --ref-lat/--ref-lon: reference = average of the first {REF_FIXES} fixes "
+              "(poisoned if an attack is already running)", file=sys.stderr)
+    bridge = Bridge(args.site, ref)
     source = lines_from_file(args.replay, args.rate) if args.replay else lines_from_udp(args.port)
     raw = open(args.save, "a", encoding="ascii") if args.save else None
     fails = 0

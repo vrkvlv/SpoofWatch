@@ -42,9 +42,13 @@
    ```bash
    cd sensor/phone_bridge
    python3 phone_bridge.py --save phone.nmea                                 # спершу просто подивитись
-   python3 phone_bridge.py --server http://<адреса B>:8000/measurements --save phone.nmea
+   python3 phone_bridge.py --server http://<адреса B>:8000/measurements --save phone.nmea \
+       --ref-lat 50.4647 --ref-lon 30.5190
    ```
-   Раз на секунду друкує JSON. Перші 60 фіксів `pos_jump = null`: усереднюється опорна точка.
+   Раз на секунду друкує JSON.
+   **Опорну точку задавай вручну** (`--ref-lat/--ref-lon`, координати вікна з карти). Без них
+   міст усереднює перші 60 фіксів, і поки що `pos_jump = null`. Якщо атака йде вже на старті,
+   таке середнє отруєне і `pos_jump` лишається біля нуля (модель загроз, T6).
    Якщо сервер відмовив, поруч друкується причина, наприклад `HTTP 422: ... time_error ...`.
 3. `--save` пише сирий NMEA. Записом можна відтворити демо без телефона:
    `python3 phone_bridge.py --replay phone.nmea --rate 1 --server ...`
@@ -64,7 +68,7 @@
 
 ```bash
 cd sensor/substation
-cp include/secrets.example.h include/secrets.h   # Wi-Fi, BACKEND_URL, SITE_ID
+cp include/secrets.example.h include/secrets.h   # Wi-Fi, BACKEND_URL, SITE_ID, ALERT_TOKEN
 pio run -t upload && pio device monitor
 ```
 
@@ -86,14 +90,25 @@ pio run -t upload && pio device monitor
   щосекунди присилає той самий `holdover_min`.
 - Якщо світлодіод не світиться, на платі ревізії v1.1 він на GPIO38: поміняти `PIN_RGB` у `include/config.h`.
 
-### Ручна перевірка
+### Ручна перевірка і `POST /alert`
 
-Крім опитування, макет приймає вердикт напряму на `POST /alert` (той самий JSON, що в Wazuh).
-Перевірка без сервера:
+Крім опитування, макет приймає вердикт напряму на `POST /alert` (той самий JSON, що в Wazuh),
+але **лише з заголовком `X-SpoofWatch-Token`**, що збігається з `ALERT_TOKEN` у `secrets.h`.
+Без токена — 401, порожній `ALERT_TOKEN` — `/alert` вимкнено (403), лишається тільки опитування.
+Інакше будь-хто в мережі одним запитом з `"verdict": "trust"` гасив би тривогу (модель загроз, T2).
+
 ```bash
-curl -X POST http://substation.local/alert -d '{"verdict":"distrust","p_attack":0.99,"reasons":["osnma_fail","cusum_alarm"],"holdover_min":2}'
-curl -X POST http://substation.local/alert -d '{"verdict":"trust","p_attack":0.01,"reasons":[],"holdover_min":null}'
+TOKEN=$(openssl rand -hex 16)     # вписати те саме значення в ALERT_TOKEN і прошити
+curl -X POST http://substation.local/alert -H "X-SpoofWatch-Token: $TOKEN" \
+     -d '{"verdict":"distrust","p_attack":0.99,"reasons":["osnma_fail","cusum_alarm"],"holdover_min":2}'
+curl -X POST http://substation.local/alert -H "X-SpoofWatch-Token: $TOKEN" \
+     -d '{"verdict":"trust","p_attack":0.01,"reasons":[],"holdover_min":null}'
+curl -X POST http://substation.local/alert -d '{"verdict":"trust"}'    # -> 401 unauthorized
 curl http://substation.local/state
 ```
+
+Що лишається відкритим: токен іде відкритим HTTP, тож у тій самій Wi-Fi його можна підслухати,
+а відповіді бекенду на опитування не підписані. Для хакатонного демо на власній точці доступу
+це прийнятно; у продукті — HTTPS або підпис повідомлень.
 
 `GET /state` віддає стан макета в JSON з дозволом CORS, фронтенд може читати його напряму.

@@ -7,3 +7,6 @@
 // Leave BACKEND_URL empty to only accept POST /alert and the BOOT button.
 #define BACKEND_URL "http://192.168.0.10:8000"
 #define SITE_ID     "Substation-12"   // which site on the map this mock-up represents
+// Shared secret for POST /alert (header X-SpoofWatch-Token). Empty = /alert disabled,
+// the board then only polls the backend. Generate one: openssl rand -hex 16
+#define ALERT_TOKEN ""
