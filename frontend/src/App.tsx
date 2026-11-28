@@ -36,6 +36,7 @@ export function App() {
   const [lang, setLang] = useState<UiLang>('uk');
   const [activePage, setActivePage] = useState<WorkspacePageId>('general');
   const [isMapOpen, setIsMapOpen] = useState<boolean>(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
 
   const [sites, setSites] = useState<SiteTelemetry[]>([]);
   const [baselineSites, setBaselineSites] = useState<SiteTelemetry[]>([]);
@@ -363,9 +364,14 @@ export function App() {
             />
 
             <div className="flex min-h-0 flex-1 gap-3 sm:gap-3.5">
-              {/* Left Context Column — hidden on General hub page */}
+              {/* Left Context Column — collapsible rail, hidden on General hub page */}
               {activePage !== 'general' && (
-                <div className="hidden h-full w-[295px] shrink-0 md:block xl:w-[330px]">
+                <motion.div
+                  initial={false}
+                  animate={{ width: isSidebarOpen ? 305 : 52 }}
+                  transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+                  className="hidden h-full shrink-0 md:block"
+                >
                   <LeftPageSidebar
                     activePage={activePage}
                     sites={sites}
@@ -385,9 +391,11 @@ export function App() {
                     apiBaseUrl={apiBaseUrl}
                     onChangeApiBaseUrl={setApiBaseUrl}
                     onOpenMap={() => setIsMapOpen(true)}
+                    isCollapsed={!isSidebarOpen}
+                    onToggleCollapse={() => setIsSidebarOpen((prev) => !prev)}
                     lang={lang}
                   />
-                </div>
+                </motion.div>
               )}
 
               <main className="min-h-0 min-w-0 flex-1">
@@ -434,6 +442,9 @@ export function App() {
 
           <div className="min-w-0 flex-1">
             <ThreatMap
+              activePage={activePage}
+              events={events}
+              useMock={useMock}
               sites={sites}
               selectedSiteId={selectedSite?.id ?? ''}
               onSelectSite={setSelectedSiteId}

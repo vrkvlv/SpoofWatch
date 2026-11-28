@@ -274,13 +274,18 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                     {
                       id: 'telemetry' as const,
                       title: 'Телеметрія',
-                      sub: `N₉₅ = ${selectedSite.n95_minutes.toFixed(1)}m`,
+                      sub: selectedSite.n95_minutes !== null ? `N₉₅ = ${selectedSite.n95_minutes.toFixed(1)}m` : 'N₉₅: немає даних',
                       Icon: Cpu,
                     },
                     {
                       id: 'osnma' as const,
                       title: 'Galileo',
-                      sub: `${authedSvs}/${constellation.length} SV OSNMA`,
+                      sub:
+                        selectedSite.osnma_authenticated === undefined
+                          ? 'OSNMA: no data'
+                          : selectedSite.osnma_authenticated
+                          ? `${authedSvs}/${constellation.length} SV OSNMA`
+                          : 'OSNMA ✗',
                       Icon: ShieldCheck,
                     },
                     {
@@ -396,16 +401,32 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                 </div>
 
                 <div className="sm:border-l sm:border-[#A855F7]/15 sm:pl-8">
-                  <div className="text-xs font-semibold uppercase tracking-[0.12em] text-[#9E95B3]">
-                    {t.metricHoldover}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#9E95B3]">
+                      {t.metricHoldover}
+                    </span>
+                    <span
+                      title="Припущений локальний генератор (від нього залежить розрахунок N₉₅: OCXO vs TCXO vs Rubidium)"
+                      className="rounded-md border border-[#A855F7]/25 bg-[#A855F7]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#C084FC]"
+                    >
+                      OSC: {(selectedSite.osc ?? 'ocxo').toUpperCase()}
+                    </span>
                   </div>
                   <div className="mt-2.5 flex items-baseline gap-2 font-mono tabular-nums">
-                    <span className="text-5xl font-black tracking-tight text-[#F7F5FF]">
-                      {selectedSite.n95_minutes.toFixed(1)}
-                    </span>
-                    <span className="text-lg font-bold text-[#C084FC]">
-                      ± {selectedSite.n95_uncertainty_minutes.toFixed(1)} min
-                    </span>
+                    {selectedSite.n95_minutes !== null ? (
+                      <>
+                        <span className="text-5xl font-black tracking-tight text-[#F7F5FF]">
+                          {selectedSite.n95_minutes.toFixed(1)}
+                        </span>
+                        <span className="text-lg font-bold text-[#C084FC]">
+                          ± {selectedSite.n95_uncertainty_minutes.toFixed(1)} min
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-3xl font-bold tracking-tight text-[#9E95B3]">
+                        Немає даних
+                      </span>
+                    )}
                   </div>
                   <p className="mt-3 text-xs text-[#6B6280]">
                     {t.metricHoldoverSub(selectedSite.clock_cone.tolerance_us.toFixed(1))}
@@ -533,7 +554,9 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                   </div>
                   <div>
                     <div className="text-lg font-bold text-[#F7F5FF]">
-                      Сузір’я Galileo E1B ({constellation.length} SV)
+                      {selectedSite.osnma_authenticated === undefined
+                        ? 'Сузір’я Galileo E1B (OSNMA: немає даних)'
+                        : `Сузір’я Galileo E1B (${constellation.length} SV)`}
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-[#9E95B3]">
                       Детальні рівні C/N₀ dB-Hz, кути місця та статус тегів HKROOT, ADKD#0 і ADKD#4 по кожному супутнику.
@@ -649,7 +672,7 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                     </div>
                     <div>
                       <div className="text-sm font-bold text-[#F7F5FF]">
-                        Статистика TG_SFMC &amp; Девіація Аллана
+                        Статистика TG_SFMC &amp; Параметри Калмана
                       </div>
                       <div className="font-mono text-xs text-[#9E95B3]">
                         pos_jump 67.0 м · C/N₀ std 5.54 → 3.55 dB-Hz
@@ -756,7 +779,7 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                           P={evt.attack_probability.toFixed(2)}
                         </span>
                         <span className="text-[#F7F5FF]">
-                          {evt.n95_minutes.toFixed(1)}m
+                          {evt.n95_minutes !== null ? `${evt.n95_minutes.toFixed(1)}m` : '—'}
                         </span>
                       </div>
                     </button>
@@ -796,7 +819,7 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                   {openDrawer === 'osnma_svs' && t.osnmaStreamTitle}
                   {openDrawer === 'isac_matrix' && t.isacMatrixTitle}
                   {openDrawer === 'roc_curve' && t.rocTitle}
-                  {openDrawer === 'confusion_allan' && 'Матриця помилок та Девіація Аллана'}
+                  {openDrawer === 'confusion_allan' && 'Статистика TG_SFMC (347 с) та Параметри Калмана'}
                   {openDrawer === 'siem_json' && t.siemPayloadTitle}
                 </h3>
 
@@ -899,6 +922,16 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                 )}
 
                 {openDrawer === 'osnma_svs' && (
+                  constellation.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#A855F7]/25 bg-[#090711] px-6 py-10 text-center">
+                      <div className="font-mono text-sm font-bold text-[#F7F5FF]">
+                        Galileo OSNMA: немає даних (no data)
+                      </div>
+                      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#9E95B3]">
+                        У поточному записі або на приймачі відсутні біти криптопідпису Galileo OSNMA (<code className="text-[#C084FC]">osnma_ok = null</code>). Згідно з контрактом, відсутня перевірка відображається як <code className="text-[#F7F5FF]">no data</code>, а не «VALID» чи «FAIL».
+                      </p>
+                    </div>
+                  ) : (
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                     {constellation.map((sv) => {
                       const allOk = sv.hkrootOk && sv.mackAdkd0Ok && sv.mackAdkd4Ok;
@@ -942,6 +975,7 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                       );
                     })}
                   </div>
+                  )
                 )}
 
                 {openDrawer === 'isac_matrix' && (
@@ -964,7 +998,9 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                               <div className="text-[11px] text-[#6B6280]">{s.operator}</div>
                             </td>
                             <td className="px-3 py-2.5 font-mono">
-                              {s.status === 'trusted' ? (
+                              {s.osnma_authenticated === undefined ? (
+                                <span className="text-[#9E95B3]">NO DATA</span>
+                              ) : s.osnma_authenticated ? (
                                 <span className="text-[#10B981]">VALID ✓</span>
                               ) : (
                                 <span className="text-[#EF4444]">FAIL ✗</span>
@@ -974,7 +1010,7 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                               {s.attack_probability.toFixed(2)}
                             </td>
                             <td className="px-3 py-2.5 font-mono text-[#C084FC]">
-                              {s.n95_minutes.toFixed(1)} ± {s.n95_uncertainty_minutes.toFixed(1)}m
+                              {s.n95_minutes !== null ? `${s.n95_minutes.toFixed(1)} ± ${s.n95_uncertainty_minutes.toFixed(1)}m` : '—'}
                             </td>
                             <td className="py-2.5 pl-3 text-right">
                               <button
@@ -997,6 +1033,11 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
 
                 {openDrawer === 'roc_curve' && (
                   <div className="space-y-4">
+                    <div className="rounded-xl border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-3.5 py-2.5 text-xs leading-relaxed text-[#FDE68A]">
+                      <strong>Примітка (модельна ілюстрація):</strong> реальний прогін виконано на 1 записі{' '}
+                      <code className="font-mono text-white">TG_SFMC (347 с)</code> — цього достатньо для демонстрації
+                      (227/227 <code className="font-mono">distrust</code>, 0/95 хибних тривог), але замало для статистичної ROC-кривої. Графік нижче ілюструє теоретичний баланс порогів моделі.
+                    </div>
                     <div className="lux-well rounded-xl p-3">
                       <svg viewBox="0 0 420 220" className="h-auto w-full">
                         {[0, 0.25, 0.5, 0.75, 1].map((g) => {
@@ -1054,37 +1095,37 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                   <div className="space-y-4">
                     <div className="grid grid-cols-2 gap-3 font-mono">
                       <div className="lux-well rounded-xl p-3.5">
-                        <div className="text-xs text-[#9E95B3]">True Positive</div>
+                        <div className="text-xs text-[#9E95B3]">Атака → distrust</div>
                         <div className="mt-1 text-2xl font-extrabold text-[#10B981]">
-                          {740 - activeRoc.fn}
+                          {REAL_TG_SFMC_RESULTS.attackDistrustSec} / {REAL_TG_SFMC_RESULTS.attackDistrustSec}
                         </div>
                       </div>
                       <div className="lux-well rounded-xl p-3.5">
-                        <div className="text-xs text-[#9E95B3]">False Positive</div>
+                        <div className="text-xs text-[#9E95B3]">Хибні тривоги (чисто)</div>
+                        <div className="mt-1 text-2xl font-extrabold text-[#10B981]">
+                          {REAL_TG_SFMC_RESULTS.falseAlarmsClean} / {REAL_TG_SFMC_RESULTS.cleanSec} с
+                        </div>
+                      </div>
+                      <div className="lux-well rounded-xl p-3.5">
+                        <div className="text-xs text-[#9E95B3]">Сліпі секунди → suspect</div>
                         <div className="mt-1 text-2xl font-extrabold text-[#F59E0B]">
-                          {activeRoc.fp}
+                          {REAL_TG_SFMC_RESULTS.blindSuspectSec} с (no_data)
                         </div>
                       </div>
                       <div className="lux-well rounded-xl p-3.5">
-                        <div className="text-xs text-[#9E95B3]">False Negative</div>
-                        <div className="mt-1 text-2xl font-extrabold text-[#EF4444]">
-                          {activeRoc.fn}
-                        </div>
-                      </div>
-                      <div className="lux-well rounded-xl p-3.5">
-                        <div className="text-xs text-[#9E95B3]">True Negative</div>
+                        <div className="text-xs text-[#9E95B3]">Час до тривоги</div>
                         <div className="mt-1 text-2xl font-extrabold text-[#C084FC]">
-                          {740 - activeRoc.fp}
+                          {REAL_TG_SFMC_RESULTS.timeToAlarmSec} с (95 → 106 с)
                         </div>
                       </div>
                     </div>
                     <div className="lux-well rounded-xl p-4">
                       <div className="flex items-center justify-between font-mono text-xs">
-                        <span className="font-bold text-[#F7F5FF]">Девіація Аллана σ_y(τ)</span>
-                        <span className="text-[#C084FC]">1.42 × 10⁻⁹ (τ = 100s)</span>
+                        <span className="font-bold text-[#F7F5FF]">Калібрування replay.py (--calibrate 94)</span>
+                        <span className="text-[#C084FC]">σ = 14 ns · поріг 34 м</span>
                       </div>
                       <p className="mt-1.5 text-xs leading-relaxed text-[#9E95B3]">
-                        Реальна стабільність локального годинника, виміряна на апаратному модулі робототехніка (RTC + GNSS) — основа довірчого інтервалу N₉₅.
+                        Параметри шуму процесу з реального запису <code className="text-[#F7F5FF]">TGS_L1_E1.dat</code>: <code className="text-[#C084FC]">q₁ = 1.483×10⁻¹⁵</code>, <code className="text-[#C084FC]">q₂ = 8.550×10⁻¹⁹</code>. Вердикт: <code className="text-[#F7F5FF]">distrust</code>, причини: <code className="text-[#F7F5FF]">position_jump</code>, <code className="text-[#F7F5FF]">cusum_alarm</code>.
                       </p>
                     </div>
                   </div>

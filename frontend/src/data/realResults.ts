@@ -28,4 +28,7 @@ export const REAL_TG_SFMC_RESULTS = {
   osnmaChecked: false,
   isPositionSpoofOnly: true,
   checksUsedInTrack: ['cn0_uniform', 'position_jump', 'cusum_alarm'] as string[],
+  // Exact outputs from math/detector.py Detector.step():
+  noDataPriorP: 0.01,
+  attackComputedP: 0.9838,
 } as const;

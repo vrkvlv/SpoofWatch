@@ -33,17 +33,19 @@ export interface BackendVerdictRecord {
   reasons?: string[];
   holdover_min?: number | null;
   checks_used?: string[];
+  osc?: 'tcxo' | 'ocxo' | 'rubidium' | string;
 }
 
 const REASON_LABELS: Record<string, string> = {
   osnma_fail: 'Galileo OSNMA ✗ (Signature Fail)',
+  time_jump: 'Time Jump Gate (> 6σ Residual)',
   cn0_uniform: 'C/N₀ Uniformity Anomaly',
   position_jump: `Static Position Jump (> ${REAL_TG_SFMC_RESULTS.posJumpThresholdM} m)`,
   cusum_alarm: 'CUSUM Clock Drift Alarm',
   no_data: 'No GNSS Fix (Blind Seconds)',
 };
 
-const ALL_CHECKS = ['osnma_fail', 'cn0_uniform', 'position_jump', 'cusum_alarm'] as const;
+const ALL_CHECKS = ['osnma_fail', 'time_jump', 'cn0_uniform', 'position_jump', 'cusum_alarm'] as const;
 
 function mapBackendSector(sector?: string): { type: SiteType; standard: string; tolUs: number } {
   if (sector === 'telecom') {
@@ -117,6 +119,8 @@ export function adaptBackendSite(rec: BackendVerdictRecord): SiteTelemetry {
       const passLabel =
         chk === 'osnma_fail'
           ? 'Galileo OSNMA ✓'
+          : chk === 'time_jump'
+          ? 'Time Residual < 6σ ✓'
           : chk === 'cn0_uniform'
           ? 'C/N₀ Spread Nominal ✓'
           : chk === 'position_jump'
@@ -162,21 +166,17 @@ export function adaptBackendSite(rec: BackendVerdictRecord): SiteTelemetry {
 
   const holdoverMeasured =
     rec.holdover_min !== null && rec.holdover_min !== undefined;
-  const n95 = holdoverMeasured
-    ? rec.holdover_min!
-    : status === 'untrusted'
-    ? 10.2
-    : 18.0;
-  const n95Unc = +(Math.max(0.8, n95 * 0.12)).toFixed(1);
+  const n95: number | null = holdoverMeasured ? rec.holdover_min! : null;
+  const n95Unc = n95 !== null ? +(Math.max(0.8, n95 * 0.12)).toFixed(1) : 0;
 
   const osnmaAuth: boolean | undefined =
     rec.osnma_ok === 1 ? true : rec.osnma_ok === 0 ? false : undefined;
 
   const recommendation =
     status === 'untrusted'
-      ? holdoverMeasured
+      ? n95 !== null
         ? `GNSS compromised (${(rec.p_attack * 100).toFixed(0)}%). Switch to holdover clock — N95 = ${n95.toFixed(1)} min.`
-        : `GNSS compromised (${(rec.p_attack * 100).toFixed(0)}%). Switch to holdover clock (N95 calibrating: requires 60 s trusted baseline).`
+        : `GNSS compromised (${(rec.p_attack * 100).toFixed(0)}%). Switch to holdover clock (N95: немає даних — потрібно ≥60 с чистого часу).`
       : status === 'suspicious'
       ? 'Suspicious GNSS telemetry or blind seconds (no_data). Arm local holdover oscillator.'
       : 'GNSS timing verified by SpoofWatch detector. Normal discipline locked.';
@@ -202,11 +202,15 @@ export function adaptBackendSite(rec: BackendVerdictRecord): SiteTelemetry {
     hardware_holdover_active: status === 'untrusted',
     checks_used: rawChecksUsed,
     holdover_measured: holdoverMeasured,
+    osc: rec.osc,
     reasons,
     n95_minutes: n95,
     n95_uncertainty_minutes: n95Unc,
     recommendation,
-    clock_cone: synthesizeClockCone(n95, tolUs),
+    clock_cone:
+      n95 !== null
+        ? synthesizeClockCone(n95, tolUs)
+        : { t: [], mean_us: [], p95_us: [], tolerance_us: tolUs },
     updated_at: updatedAt,
   };
 }
@@ -234,7 +238,7 @@ export function adaptBackendEvent(rec: BackendVerdictRecord, idx: number): Spoof
         ? `Verdict: ${rec.verdict.toUpperCase()} · Reasons: ${rawReasons.join(', ')}`
         : `Verdict: ${rec.verdict.toUpperCase()}`,
     attack_probability: rec.p_attack,
-    n95_minutes: rec.holdover_min ?? 0,
+    n95_minutes: rec.holdover_min ?? null,
     osnma_status:
       rec.osnma_ok === 1 ? 'OK' : rec.osnma_ok === 0 ? 'FAIL' : 'NO_DATA',
     siem_forwarded: rec.verdict !== 'trust',
@@ -314,72 +318,95 @@ export async function triggerBackendScenario(
   const base = apiBase.replace(/\/$/, '');
   const now = new Date().toISOString();
 
-  const payload =
+  const isOdesa = scenarioId === 'fgi_meaconing_south';
+  const siteMeta = isOdesa
+    ? {
+        site_id: 'port-odesa-terminal',
+        site_name: 'Port of Odesa Terminal Sync',
+        sector: 'port',
+        osc: 'ocxo',
+        lat: 46.4895,
+        lon: 30.7406,
+      }
+    : {
+        site_id: 'substation-kyiv-01',
+        site_name: 'Kyiv 330kV Substation #01',
+        sector: 'energy',
+        osc: 'ocxo',
+        lat: 50.4501,
+        lon: 30.5234,
+      };
+
+  const postMeasurement = async (body: Record<string, unknown>) => {
+    const res = await fetchWithTimeout(
+      `${base}/measurements`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      4000
+    );
+    if (!res.ok) {
+      throw new Error(`POST /measurements returned HTTP ${res.status}`);
+    }
+  };
+
+  // Fresh-server guarantee (PR #18): Detector.start_clock() now requires 10 consecutive
+  // clean time measurements before Kalman/CUSUM/time_jump activate.
+  const warmupPayload = {
+    ...siteMeta,
+    gnss_utc: now,
+    time_error: 8e-8,
+    cn0_std: REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz,
+    pos_jump: 3.2,
+    osnma_ok: isOdesa ? 1 : null,
+    fix: true,
+    sats: isOdesa ? 10 : 11,
+  };
+  for (let i = 0; i < 10; i++) {
+    await postMeasurement(warmupPayload);
+  }
+
+  const attackPayload =
     scenarioId === 'fgi_meaconing_south'
       ? {
-          // Simulated dual-band meaconing with OSNMA fail
-          site_id: 'port-odesa-terminal',
-          site_name: 'Port of Odesa Terminal Sync',
-          sector: 'port',
-          osc: 'ocxo',
+          ...siteMeta,
           gnss_utc: now,
           time_error: 3.4e-6,
-          cn0_std: 1.1,
+          cn0_std: 0.6,
           pos_jump: 48.0,
           osnma_ok: 0,
           fix: true,
           sats: 10,
-          lat: 46.4895,
-          lon: 30.7406,
         }
       : scenarioId === 'fgi_slow_cusum'
       ? {
-          // Simulated TEXBAT ds3 time push (CUSUM ramp, no OSNMA)
-          site_id: 'substation-kyiv-01',
-          site_name: 'Kyiv 330kV Substation #01',
-          sector: 'energy',
-          osc: 'ocxo',
+          // Simulated TEXBAT ds3 time push (CUSUM + uniform C/N0, OSNMA no data)
+          ...siteMeta,
           gnss_utc: now,
           time_error: 4.1e-6,
-          cn0_std: 3.3,
+          cn0_std: 0.6,
           pos_jump: 4.2,
           osnma_ok: null,
           fix: true,
           sats: 11,
-          lat: 50.4501,
-          lon: 30.5234,
         }
       : {
           // Real FGI TG_SFMC signature (results/before_after.md + docs/contracts/verdict.json):
-          // pos_jump 67.0 m median (threshold 34 m), low cn0_std spread, OSNMA not checked (null).
-          site_id: 'substation-kyiv-01',
-          site_name: 'Kyiv 330kV Substation #01',
-          sector: 'energy',
-          osc: 'ocxo',
+          // pos_jump 67.0 m median, cn0_std 3.55 dB-Hz (does NOT fire cn0_uniform), OSNMA null.
+          // Detector returns: verdict='distrust', reasons=['position_jump', 'cusum_alarm'].
+          ...siteMeta,
           gnss_utc: now,
           time_error: 0.0080374,
-          cn0_std: 1.4,
+          cn0_std: REAL_TG_SFMC_RESULTS.cn0StdAttackDbHz,
           pos_jump: REAL_TG_SFMC_RESULTS.posJumpAttackMedianM,
           osnma_ok: null,
           fix: true,
           sats: 11,
-          lat: 50.4501,
-          lon: 30.5234,
         };
 
-  const res = await fetchWithTimeout(
-    `${base}/measurements`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    },
-    4000
-  );
-
-  if (!res.ok) {
-    throw new Error(`POST /measurements returned HTTP ${res.status}`);
-  }
+  await postMeasurement(attackPayload);
 }
 
 export async function resetBackendScenario(
@@ -387,54 +414,57 @@ export async function resetBackendScenario(
 ): Promise<void> {
   const base = apiBase.replace(/\/$/, '');
   const now = new Date().toISOString();
-  await Promise.all([
-    fetchWithTimeout(
-      `${base}/measurements`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          site_id: 'substation-kyiv-01',
-          site_name: 'Kyiv 330kV Substation #01',
-          sector: 'energy',
-          osc: 'ocxo',
-          gnss_utc: now,
-          time_error: 8e-8,
-          cn0_std: REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz,
-          pos_jump: REAL_TG_SFMC_RESULTS.posJumpCleanMedianM,
-          osnma_ok: 1,
-          fix: true,
-          sats: 11,
-          lat: 50.4501,
-          lon: 30.5234,
-        }),
-      },
-      3000
-    ),
-    fetchWithTimeout(
-      `${base}/measurements`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          site_id: 'port-odesa-terminal',
-          site_name: 'Port of Odesa Terminal Sync',
-          sector: 'port',
-          osc: 'ocxo',
-          gnss_utc: now,
-          time_error: 6e-8,
-          cn0_std: REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz,
-          pos_jump: 3.1,
-          osnma_ok: 1,
-          fix: true,
-          sats: 10,
-          lat: 46.4895,
-          lon: 30.7406,
-        }),
-      },
-      3000
-    ),
-  ]);
+
+  // PR #18 hysteresis: exiting distrust requires 60 calm seconds on Detector.step()
+  const calmTargets = [
+    {
+      site_id: 'substation-kyiv-01',
+      site_name: 'Kyiv 330kV Substation #01',
+      sector: 'energy',
+      osc: 'ocxo',
+      gnss_utc: now,
+      time_error: null,
+      cn0_std: REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz,
+      pos_jump: REAL_TG_SFMC_RESULTS.posJumpCleanMedianM,
+      osnma_ok: 1,
+      fix: true,
+      sats: 11,
+      lat: 50.4501,
+      lon: 30.5234,
+    },
+    {
+      site_id: 'port-odesa-terminal',
+      site_name: 'Port of Odesa Terminal Sync',
+      sector: 'port',
+      osc: 'ocxo',
+      gnss_utc: now,
+      time_error: null,
+      cn0_std: REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz,
+      pos_jump: 3.1,
+      osnma_ok: 1,
+      fix: true,
+      sats: 10,
+      lat: 46.4895,
+      lon: 30.7406,
+    },
+  ];
+
+  await Promise.all(
+    calmTargets.map(async (body) => {
+      const json = JSON.stringify(body);
+      for (let i = 0; i < 60; i++) {
+        await fetchWithTimeout(
+          `${base}/measurements`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: json,
+          },
+          3000
+        );
+      }
+    })
+  );
 }
 
 /**
@@ -454,6 +484,7 @@ export function buildWazuhSiemPayload(site: SiteTelemetry) {
     .map((r) => {
       const c = r.code.toLowerCase();
       if (c.includes('osnma')) return 'osnma_fail';
+      if (c.includes('time_jump')) return 'time_jump';
       if (c.includes('cn0')) return 'cn0_uniform';
       if (c.includes('pos') || c.includes('jump')) return 'position_jump';
       if (c.includes('cusum') || c.includes('clock') || c.includes('delay')) {

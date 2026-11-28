@@ -143,7 +143,7 @@ export const EventFeed: React.FC<EventFeedProps> = ({
                   P={evt.attack_probability.toFixed(2)}
                 </span>
                 <span className="text-[#F3F5F8]">
-                  {evt.n95_minutes.toFixed(1)}m
+                  {evt.n95_minutes !== null ? `${evt.n95_minutes.toFixed(1)}m` : '—'}
                 </span>
                 {evt.siem_forwarded && (
                   <span className="hidden rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#C084FC] sm:inline">

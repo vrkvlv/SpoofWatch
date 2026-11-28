@@ -1,13 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
-  ArrowLeft,
-  Broadcast,
-  Compass,
-  Crosshair,
-  GlobeHemisphereEast,
-  ShieldWarning,
-  Waves,
+  ArrowCounterClockwise,
+  ChartLineUp,
+  Cpu,
+  Play,
+  ShieldCheck,
+  TerminalWindow,
   WifiSlash,
 } from '@phosphor-icons/react';
 import type {
@@ -15,12 +14,19 @@ import type {
   ScenarioDefinition,
   SiteStatus,
   SiteTelemetry,
+  SiteType,
+  SpoofEvent,
+  WorkspacePageId,
 } from '@/types/spoofwatch';
 import { UI_COPY, type UiLang } from '@/data/i18n';
-import { ScenarioActionDropdown } from '@/components/ui/scenario-action-dropdown';
+import { REAL_TG_SFMC_RESULTS } from '@/data/realResults';
+import DecryptedText from '@/components/ui/DecryptedText';
 import { cn } from '@/lib/utils';
 
 interface ThreatMapProps {
+  activePage: WorkspacePageId;
+  events: SpoofEvent[];
+  useMock: boolean;
   sites: SiteTelemetry[];
   selectedSiteId: string;
   onSelectSite: (siteId: string) => void;
@@ -125,21 +131,21 @@ const UKRAINE_OUTLINE_LATLNGS: L.LatLngExpression[] = [
 ];
 
 export const ThreatMap: React.FC<ThreatMapProps> = ({
+  activePage,
+  events,
+  useMock,
   sites,
   selectedSiteId,
   onSelectSite,
   attackZone,
   isActiveView,
-  onBackToWorkspace,
   scenarios,
-  selectedScenarioId,
-  onSelectScenario,
   onRunScenario,
   onReset,
   isRunningScenario,
-  isAttackActive,
   lang,
 }) => {
+  const [sectorFilter, setSectorFilter] = useState<'all' | SiteType>('all');
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -267,7 +273,7 @@ export const ThreatMap: React.FC<ThreatMapProps> = ({
           }</div>
           <div style="display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-family:monospace;font-size:11px;">
             <span style="color:${STATUS_HEX[site.status]};font-weight:700;">${statusText}</span>
-            <span style="color:#F7F5FF;">N₉₅=${site.n95_minutes.toFixed(1)}m</span>
+            <span style="color:#F7F5FF;">N₉₅=${site.n95_minutes !== null ? `${site.n95_minutes.toFixed(1)}m` : '—'}</span>
           </div>
         </div>`,
         {
@@ -329,8 +335,23 @@ export const ThreatMap: React.FC<ThreatMapProps> = ({
     }
   };
 
-  const untrustedCount = sites.filter((s) => s.status === 'untrusted').length;
-  const suspiciousCount = sites.filter((s) => s.status === 'suspicious').length;
+  const pageTitleMap: Record<WorkspacePageId, string> = {
+    general: 'General',
+    telemetry: t.pageTelemetry,
+    osnma: t.pageOsnma,
+    analytics: t.pageAnalytics,
+    soc: t.pageSoc,
+  };
+
+  const filteredSites =
+    sectorFilter === 'all'
+      ? sites
+      : sites.filter((s) => s.type === sectorFilter);
+
+  const focusSiteOnMap = (site: SiteTelemetry) => {
+    onSelectSite(site.id);
+    focusPreset([site.lat, site.lon], 11);
+  };
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-2xl border border-[#A855F7]/18 bg-[#06050A]">
@@ -339,164 +360,293 @@ export const ThreatMap: React.FC<ThreatMapProps> = ({
         className="spoofwatch-map-container h-full w-full"
       />
 
-      <div className="pointer-events-none absolute left-4 right-4 top-4 z-[800] flex flex-wrap items-start justify-between gap-3">
-        <div className="pointer-events-auto flex flex-col gap-2">
-          <div className="lux-panel-glass inline-flex items-center gap-3 rounded-2xl px-4 py-2.5">
-            <Broadcast weight="duotone" className="h-5 w-5 text-[#C084FC]" />
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[#F7F5FF]">
-                  {t.sharedPictureTitle}
-                </span>
-                <span className="rounded bg-[#A855F7]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#C084FC]">
-                  {sites.length} Nodes
-                </span>
-              </div>
-              <p className="text-[11px] text-[#9E95B3]">{t.sharedPictureSub}</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => focusPreset([48.8, 31.4], 6)}
-              className="lux-panel-glass inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-[#F7F5FF] hover:border-[#C084FC]/45 cursor-pointer"
-            >
-              <GlobeHemisphereEast className="h-3.5 w-3.5 text-[#C084FC]" />
-              {t.presetUkraine}
-            </button>
-            <button
-              type="button"
-              onClick={() => focusPreset([50.451, 30.488], 11)}
-              className="lux-panel-glass inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-[#F7F5FF] hover:border-[#C084FC]/45 cursor-pointer"
-            >
-              <Compass className="h-3.5 w-3.5 text-[#C084FC]" />
-              {t.presetKyiv}
-            </button>
-            <button
-              type="button"
-              onClick={() => focusPreset([46.05, 30.0], 7)}
-              className="lux-panel-glass inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-[#F7F5FF] hover:border-[#C084FC]/45 cursor-pointer"
-            >
-              <Waves className="h-3.5 w-3.5 text-[#C084FC]" />
-              {t.presetBlackSea}
-            </button>
-            <button
-              type="button"
-              onClick={focusSelected}
-              className="lux-panel-glass inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-[#9E95B3] hover:text-[#F7F5FF] cursor-pointer"
-            >
-              <Crosshair className="h-3.5 w-3.5" />
-              {t.presetFocus}
-            </button>
-          </div>
-
-          {attackZone && (
-            <div
-              className={cn(
-                'lux-panel-glass flex max-w-md items-center gap-3 rounded-2xl px-4 py-2.5',
-                attackZone.severity === 'untrusted'
-                  ? 'border-[#EF4444]/50'
-                  : 'border-[#F59E0B]/50'
-              )}
-            >
-              <ShieldWarning
-                weight="fill"
-                className={cn(
-                  'h-5 w-5 shrink-0',
-                  attackZone.severity === 'untrusted'
-                    ? 'text-[#EF4444]'
-                    : 'text-[#F59E0B]'
-                )}
-              />
-              <div>
-                <div className="text-xs font-bold text-[#F7F5FF]">
-                  {attackZone.label}
-                </div>
-                <div className="font-mono text-[10.5px] text-[#9E95B3]">
-                  {attackZone.scenarioName} · {attackZone.affectedOperators} operators correlated
-                </div>
-              </div>
-            </div>
-          )}
-
-          {tilesOffline && (
-            <div className="lux-panel-glass inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] text-[#F59E0B]">
-              <WifiSlash className="h-3.5 w-3.5" />
-              <span>Offline Vector Grid Active</span>
-            </div>
-          )}
-        </div>
-
-        <div className="pointer-events-auto">
-          <ScenarioActionDropdown
-            scenarios={scenarios}
-            selectedScenarioId={selectedScenarioId}
-            onSelectScenario={onSelectScenario}
-            onRunScenario={onRunScenario}
-            onReset={onReset}
-            isRunning={isRunningScenario}
-            isAttackActive={isAttackActive}
-            lang={lang}
+      {/* Top-Right Active Page Title (DecryptedText) */}
+      <div className="pointer-events-none absolute right-5 top-4 z-[800] flex flex-col items-end gap-2">
+        <div className="pointer-events-auto rounded-2xl border border-white/15 bg-[#06050A]/80 px-5 py-2 text-lg font-extrabold tracking-tight text-[#F7F5FF] backdrop-blur-md sm:text-xl">
+          <DecryptedText
+            key={`${activePage}-${isActiveView ? 'map' : 'bg'}`}
+            text={pageTitleMap[activePage]}
+            animateOn="inViewHover"
+            effect="scramble"
+            sequential
+            revealDirection="start"
+            speed={60}
+            maxIterations={10}
+            hoverRadius={100}
+            scrambleColor="#2bb673"
+            loop={false}
+            loopDelay={2000}
+            useOriginalCharsOnly={false}
+            characters="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!@#$%^&*()_+"
+            className="revealed"
+            encryptedClassName="encrypted"
+            clickMode="once"
           />
         </div>
+        {tilesOffline && (
+          <div className="lux-panel-glass inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] text-[#F59E0B]">
+            <WifiSlash className="h-3.5 w-3.5" />
+            <span>Offline Vector Grid</span>
+          </div>
+        )}
       </div>
 
-      {selectedSite && (
-        <div className="lux-panel-glass absolute bottom-4 left-4 z-[800] w-80 rounded-2xl p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className="inline-flex items-center gap-1.5 font-mono text-xs font-extrabold"
-              style={{ color: STATUS_HEX[selectedSite.status] }}
-            >
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: STATUS_HEX[selectedSite.status] }}
-              />
-              {selectedSite.status === 'untrusted'
-                ? t.verdictUntrusted
-                : selectedSite.status === 'suspicious'
-                ? t.verdictSuspicious
-                : t.verdictTrust}
-            </span>
-            <span className="font-mono text-xs font-bold text-[#F7F5FF]">
-              N₉₅ = {selectedSite.n95_minutes.toFixed(1)} ±{' '}
-              {selectedSite.n95_uncertainty_minutes.toFixed(1)}m
-            </span>
-          </div>
+      {/* Top-Left Compact Context Panel (hidden on General) */}
+      {activePage !== 'general' && (
+        <aside className="absolute left-4 top-4 z-[800] flex max-h-[380px] w-[278px] flex-col overflow-hidden rounded-2xl border border-[#A855F7]/25 bg-[#090711]/90 p-3 shadow-2xl backdrop-blur-xl">
+          {/* TELEMETRY: Compact Node Inspector */}
+          {activePage === 'telemetry' && (
+            <>
+              <div className="flex items-center justify-between gap-2 pb-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#C084FC]">
+                  <Cpu weight="duotone" className="h-3.5 w-3.5" />
+                  <span>Телеметрія · Вузли</span>
+                </div>
+                <span className="font-mono text-[10px] text-[#9E95B3]">
+                  {filteredSites.length}/{sites.length}
+                </span>
+              </div>
 
-          <div className="mt-1.5 text-sm font-bold text-[#F7F5FF]">
-            {selectedSite.name}
-          </div>
-          <p className="mt-0.5 text-xs text-[#9E95B3] line-clamp-2">
-            {selectedSite.recommendation}
-          </p>
+              <div className="mb-2 flex flex-wrap gap-1">
+                {(
+                  [
+                    { id: 'all', label: 'Усі' },
+                    { id: 'grid', label: 'Енерго' },
+                    { id: 'telecom', label: '5G' },
+                    { id: 'port', label: 'Порти' },
+                    { id: 'sensor', label: 'Сенсор' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSectorFilter(tab.id)}
+                    className={cn(
+                      'rounded-md px-2 py-0.5 text-[10.5px] font-semibold transition-colors cursor-pointer',
+                      sectorFilter === tab.id
+                        ? 'bg-white text-black'
+                        : 'bg-white/[0.06] text-[#9E95B3] hover:text-white'
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
 
-          <button
-            type="button"
-            onClick={onBackToWorkspace}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#9333EA] py-2 text-xs font-bold text-white transition-colors hover:bg-[#A855F7] cursor-pointer"
-          >
-            <ArrowLeft weight="bold" className="h-3.5 w-3.5" />
-            <span>{t.slideBackToPageLabel}</span>
-          </button>
-        </div>
+              <div className="flex-1 space-y-1 overflow-y-auto pr-0.5">
+                {filteredSites.map((site) => {
+                  const isSel = site.id === selectedSiteId;
+                  return (
+                    <button
+                      key={site.id}
+                      type="button"
+                      onClick={() => focusSiteOnMap(site)}
+                      className={cn(
+                        'flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors cursor-pointer',
+                        isSel
+                          ? 'border-[#C084FC]/60 bg-[#A855F7]/15'
+                          : 'border-white/[0.06] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]'
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: STATUS_HEX[site.status] }}
+                        />
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-semibold text-[#F7F5FF]">
+                            {site.name}
+                          </div>
+                          <div className="truncate text-[10px] text-[#9E95B3]">
+                            {site.operator}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="shrink-0 font-mono text-[10.5px] text-[#C084FC]">
+                        {site.n95_minutes !== null
+                          ? `${site.n95_minutes.toFixed(1)}m`
+                          : '—'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* GALILEO OSNMA: Compact Constellation / OSNMA Status per Node */}
+          {activePage === 'osnma' && (
+            <>
+              <div className="flex items-center justify-between gap-2 pb-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#C084FC]">
+                  <ShieldCheck weight="duotone" className="h-3.5 w-3.5" />
+                  <span>Galileo OSNMA · ISAC</span>
+                </div>
+                <span className="font-mono text-[10px] text-[#9E95B3]">
+                  E1B
+                </span>
+              </div>
+
+              <div className="flex-1 space-y-1 overflow-y-auto pr-0.5">
+                {sites.map((site) => {
+                  const isSel = site.id === selectedSiteId;
+                  return (
+                    <button
+                      key={site.id}
+                      type="button"
+                      onClick={() => focusSiteOnMap(site)}
+                      className={cn(
+                        'flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors cursor-pointer',
+                        isSel
+                          ? 'border-[#C084FC]/60 bg-[#A855F7]/15'
+                          : 'border-white/[0.06] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]'
+                      )}
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-[#F7F5FF]">
+                          {site.name}
+                        </div>
+                        <div className="font-mono text-[10px] text-[#9E95B3]">
+                          P={site.attack_probability.toFixed(2)}
+                        </div>
+                      </div>
+                      <span
+                        className={cn(
+                          'shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold',
+                          site.osnma_authenticated === undefined
+                            ? 'bg-white/[0.06] text-[#9E95B3]'
+                            : site.osnma_authenticated
+                            ? 'bg-[#10B981]/15 text-[#10B981]'
+                            : 'bg-[#EF4444]/15 text-[#EF4444]'
+                        )}
+                      >
+                        {site.osnma_authenticated === undefined
+                          ? 'NO DATA'
+                          : site.osnma_authenticated
+                          ? 'VALID ✓'
+                          : 'FAIL ✗'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* METRICS / ANALYTICS: Compact Real TG_SFMC Summary + Scenario Controls */}
+          {activePage === 'analytics' && (
+            <>
+              <div className="flex items-center justify-between gap-2 pb-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#C084FC]">
+                  <ChartLineUp weight="duotone" className="h-3.5 w-3.5" />
+                  <span>Метрики · TG_SFMC</span>
+                </div>
+                <span className="font-mono text-[10px] text-[#10B981]">
+                  {REAL_TG_SFMC_RESULTS.totalSec} s
+                </span>
+              </div>
+
+              <div className="mb-2.5 grid grid-cols-2 gap-1.5 font-mono text-[10.5px]">
+                <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5">
+                  <div className="text-[9.5px] text-[#9E95B3]">Тривога</div>
+                  <div className="font-bold text-[#10B981]">
+                    {REAL_TG_SFMC_RESULTS.timeToAlarmSec} с · {REAL_TG_SFMC_RESULTS.attackDistrustSec}/{REAL_TG_SFMC_RESULTS.attackDistrustSec}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5">
+                  <div className="text-[9.5px] text-[#9E95B3]">Позиція</div>
+                  <div className="font-bold text-[#F7F5FF]">
+                    {REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} м (0/95 FAR)
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                {scenarios.map((sc) => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    disabled={isRunningScenario}
+                    onClick={() => onRunScenario(sc.id)}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/12 bg-white/[0.03] px-2.5 py-2 text-left text-xs font-semibold text-[#F7F5FF] transition-colors hover:border-white/45 hover:bg-white/[0.08] disabled:opacity-50 cursor-pointer"
+                  >
+                    <span className="truncate">{sc.shortLabel}</span>
+                    <Play weight="fill" className="h-3 w-3 shrink-0 text-[#C084FC]" />
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={onReset}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-transparent px-2.5 py-1.5 text-[11px] font-semibold text-[#9E95B3] transition-colors hover:border-white/35 hover:text-white cursor-pointer"
+                >
+                  <ArrowCounterClockwise className="h-3.5 w-3.5" />
+                  <span>Скинути</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          {/* SOC & WAZUH SIEM: Compact Live Event Feed */}
+          {activePage === 'soc' && (
+            <>
+              <div className="flex items-center justify-between gap-2 pb-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#C084FC]">
+                  <TerminalWindow weight="duotone" className="h-3.5 w-3.5" />
+                  <span>SOC · Wazuh SIEM</span>
+                </div>
+                <span
+                  className={cn(
+                    'rounded px-1.5 py-0.5 font-mono text-[9.5px] font-bold',
+                    useMock
+                      ? 'bg-white/10 text-[#9E95B3]'
+                      : 'bg-[#10B981]/15 text-[#10B981]'
+                  )}
+                >
+                  {useMock ? 'DEMO' : 'LIVE API'}
+                </span>
+              </div>
+
+              <div className="flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+                {events.slice(0, 8).map((evt) => {
+                  const targetSite = sites.find((s) => s.id === evt.site_id);
+                  const dotColor =
+                    evt.status === 'untrusted'
+                      ? '#EF4444'
+                      : evt.status === 'suspicious'
+                      ? '#F59E0B'
+                      : '#10B981';
+                  return (
+                    <button
+                      key={evt.id}
+                      type="button"
+                      onClick={() => targetSite && focusSiteOnMap(targetSite)}
+                      className="w-full rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-left transition-colors hover:border-white/25 hover:bg-white/[0.05] cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: dotColor }}
+                          />
+                          <span className="truncate text-[11px] font-semibold text-[#F7F5FF]">
+                            {evt.site_name ?? evt.site_id}
+                          </span>
+                        </div>
+                        <span className="shrink-0 font-mono text-[10px] text-[#C084FC]">
+                          P={evt.attack_probability.toFixed(2)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#9E95B3]">
+                        {evt.summary}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </aside>
       )}
-
-      <div className="lux-panel-glass hidden md:flex absolute bottom-4 left-1/2 -translate-x-1/2 z-[800] items-center gap-4 rounded-full px-4 py-1.5 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-medium text-[#F7F5FF]">
-          <span className="h-2 w-2 rounded-full bg-[#10B981]" />
-          {t.legendTrusted} ({sites.length - untrustedCount - suspiciousCount})
-        </span>
-        <span className="inline-flex items-center gap-1.5 font-medium text-[#F7F5FF]">
-          <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
-          {t.legendSuspicious} ({suspiciousCount})
-        </span>
-        <span className="inline-flex items-center gap-1.5 font-medium text-[#F7F5FF]">
-          <span className="h-2 w-2 rounded-full bg-[#EF4444]" />
-          {t.legendUntrusted} ({untrustedCount})
-        </span>
-      </div>
     </div>
   );
 };

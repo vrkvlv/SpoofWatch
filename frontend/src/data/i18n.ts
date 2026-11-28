@@ -21,7 +21,7 @@ export const UI_COPY = {
     runScenarioPrefix: 'Тест:',
     replayingScenario: 'Прогін FGI…',
     resetBtn: 'Скинути',
-    chooseScenarioHeader: 'Еталонні записи атак FGI-SpoofRepo (26 MHz I/Q)',
+    chooseScenarioHeader: 'Сценарії: 1 реальний запис TG_SFMC + 2 моделі',
     resetAllTrusted: 'Повернути всі вузли у штатний режим',
     openOnMap: 'Відкрити на карті',
     orbitalReplayTitle: 'Космічний вхід',
@@ -81,13 +81,13 @@ export const UI_COPY = {
     isacMatrixTitle: 'Міжоператорська матриця ISAC (Енергетика · 5G · Порти)',
 
     // Analytics & ROC Page
-    leftAnalyticsTitle: 'Валідація на FGI-SpoofRepo',
+    leftAnalyticsTitle: 'Валідація TG_SFMC (347 с)',
     leftAnalyticsDesc:
       'Порівняння звичайного GNSS-приймача та SpoofWatch на реальних I/Q записах Фінського інституту геопросторових досліджень (FGI).',
     operatingPointLabel: 'Робоча точка порогу LLR (чутливість SOC)',
     beforeTitle: 'Звичайний приймач (Без захисту)',
     afterTitle: 'Зі SpoofWatch (OSNMA + Калман + CUSUM)',
-    rocTitle: 'ROC-крива детектора на сценаріях FGI-SpoofRepo',
+    rocTitle: 'Модельна крива чутливості (ілюстративна, не статистика FGI)',
 
     // SOC & SIEM Page
     leftSocTitle: 'Сенсор SOC & Wazuh SIEM',
@@ -123,7 +123,7 @@ export const UI_COPY = {
     runScenarioPrefix: 'Run:',
     replayingScenario: 'Replaying FGI…',
     resetBtn: 'Reset',
-    chooseScenarioHeader: 'FGI-SpoofRepo Benchmark I/Q Attack Scenarios (26 MHz)',
+    chooseScenarioHeader: 'Scenarios: 1 Real TG_SFMC Replay + 2 Simulated Models',
     resetAllTrusted: 'Reset All Nodes to Nominal Trusted Sky',
     openOnMap: 'Open on Map',
     orbitalReplayTitle: 'Orbital Intro',
@@ -178,13 +178,13 @@ export const UI_COPY = {
     osnmaStreamTitle: 'Galileo E1B I/NAV Constellation · Subframe Verification',
     isacMatrixTitle: 'Cross-Operator ISAC Matrix (Grid · 5G · Maritime)',
 
-    leftAnalyticsTitle: 'FGI-SpoofRepo Validation',
+    leftAnalyticsTitle: 'TG_SFMC Validation (347 s)',
     leftAnalyticsDesc:
       'Benchmark comparison of a standard GNSS timing receiver vs. SpoofWatch on raw I/Q recordings from FGI Finland.',
     operatingPointLabel: 'LLR Threshold Operating Point (SOC Sensitivity)',
     beforeTitle: 'Legacy GNSS Receiver (Unprotected)',
     afterTitle: 'With SpoofWatch (OSNMA + Kalman + CUSUM)',
-    rocTitle: 'Detector ROC Curve on FGI-SpoofRepo Scenarios',
+    rocTitle: 'Illustrative Sensitivity Curve (Model — Not FGI ROC)',
 
     leftSocTitle: 'SOC Sensor & Wazuh SIEM',
     leftSocDesc:

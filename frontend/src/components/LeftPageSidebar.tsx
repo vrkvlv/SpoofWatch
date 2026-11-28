@@ -2,6 +2,8 @@ import React from 'react';
 import {
   Anchor,
   Broadcast,
+  CaretLeft,
+  CaretRight,
   CheckCircle,
   Cpu,
   Key,
@@ -43,6 +45,8 @@ interface LeftPageSidebarProps {
   apiBaseUrl: string;
   onChangeApiBaseUrl: (url: string) => void;
   onOpenMap: () => void;
+  isCollapsed: boolean;
+  onToggleCollapse: () => void;
   lang: UiLang;
 }
 
@@ -84,6 +88,8 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
   onToggleMock,
   apiBaseUrl,
   onChangeApiBaseUrl,
+  isCollapsed,
+  onToggleCollapse,
   lang,
 }) => {
   const t = UI_COPY[lang];
@@ -93,8 +99,61 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
       ? sites
       : sites.filter((s) => s.type === sectorFilter);
 
+  const railLabel =
+    activePage === 'telemetry'
+      ? t.leftTelemetryTitle
+      : activePage === 'osnma'
+      ? 'Galileo OSNMA'
+      : activePage === 'analytics'
+      ? 'Метрики FGI'
+      : 'SOC & SIEM';
+
+  const hasUntrusted = sites.some((s) => s.status === 'untrusted');
+  const hasSuspicious = sites.some((s) => s.status === 'suspicious');
+
+  if (isCollapsed) {
+    return (
+      <button
+        type="button"
+        onClick={onToggleCollapse}
+        title={`Розгорнути: ${railLabel}`}
+        className="lux-surface group flex h-full w-full flex-col items-center justify-between rounded-2xl px-1.5 py-4 text-[#9E95B3] transition-all duration-200 hover:border-[#C084FC]/50 hover:bg-[#19122A] hover:text-[#F7F5FF] cursor-pointer"
+      >
+        <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-[#C084FC] transition-all group-hover:border-[#C084FC]/50 group-hover:bg-[#A855F7]/20">
+          <CaretRight weight="bold" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+        </div>
+
+        <div className="flex flex-col items-center gap-3">
+          <span className="writing-vertical select-none font-mono text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#9E95B3] transition-colors group-hover:text-[#F7F5FF]">
+            {railLabel}
+          </span>
+        </div>
+
+        <span
+          className={cn(
+            'h-2.5 w-2.5 rounded-full',
+            hasUntrusted
+              ? 'bg-[#EF4444] animate-pulse'
+              : hasSuspicious
+              ? 'bg-[#F59E0B]'
+              : 'bg-[#10B981]'
+          )}
+        />
+      </button>
+    );
+  }
+
   return (
-    <aside className="lux-surface flex h-full w-full flex-col overflow-hidden rounded-2xl p-4">
+    <aside className="lux-surface relative flex h-full w-full flex-col overflow-hidden rounded-2xl p-4">
+      <button
+        type="button"
+        onClick={onToggleCollapse}
+        title="Згорнути панель"
+        aria-label="Згорнути панель"
+        className="absolute right-3 top-3 z-20 flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-[#9E95B3] transition-colors hover:border-[#C084FC]/50 hover:bg-[#A855F7]/15 hover:text-white cursor-pointer"
+      >
+        <CaretLeft weight="bold" className="h-3.5 w-3.5" />
+      </button>
       <div className="flex-1 overflow-y-auto pr-0.5">
         <AnimatePresence mode="wait">
           {activePage === 'telemetry' && (
@@ -176,7 +235,7 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
                         </div>
                       </div>
                       <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[#9E95B3]">
-                        {site.n95_minutes.toFixed(1)}m
+                        {site.n95_minutes !== null ? `${site.n95_minutes.toFixed(1)}m` : '—'}
                       </span>
                     </button>
                   );
@@ -297,7 +356,7 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
 
               <div className="space-y-2">
                 <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#6B6280]">
-                  Сценарії FGI-SpoofRepo
+                  Сценарії (TG_SFMC + моделі)
                 </div>
                 {scenarios.map((sc) => (
                   <button

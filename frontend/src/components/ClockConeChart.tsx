@@ -4,7 +4,7 @@ import { UI_COPY, type UiLang } from '@/data/i18n';
 
 interface ClockConeChartProps {
   cone: ClockConeData;
-  n95Minutes: number;
+  n95Minutes: number | null;
   n95UncertaintyMinutes: number;
   status: SiteStatus;
   lang: UiLang;
@@ -19,6 +19,19 @@ export const ClockConeChart: React.FC<ClockConeChartProps> = ({
 }) => {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const t = UI_COPY[lang];
+
+  if (n95Minutes === null || cone.t.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#A855F7]/25 bg-[#090711] px-6 py-10 text-center">
+        <div className="font-mono text-sm font-bold text-[#F7F5FF]">
+          N₉₅: немає даних
+        </div>
+        <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#9E95B3]">
+          Сервер не надав виміряний запас автономності (потрібен локальний годинник і ≥ 60 с чистого GNSS-часу для калібрування Калмана).
+        </p>
+      </div>
+    );
+  }
 
   const width = 680;
   const height = 230;
@@ -87,7 +100,7 @@ export const ClockConeChart: React.FC<ClockConeChartProps> = ({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-mono text-xs text-[#9E95B3]">
-          x(t) = x₀ + y·t + ½D·t² · Allan σ_y(τ) calibrated
+          x(t) = x₀ + y·t + ½D·t² · Kalman state-space model
         </p>
         <div className="flex items-center gap-4 text-xs">
           <span className="inline-flex items-center gap-2 text-[#9E95B3]">

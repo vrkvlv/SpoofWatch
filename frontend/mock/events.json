@@ -7,11 +7,11 @@
     "ts": "2026-11-28T17:59:55Z",
     "severity": "info",
     "status": "trusted",
-    "summary": "Live Galileo OSNMA tag verified (7 SVs) · Allan σ_y calibrated",
+    "summary": "GNSS monitor nominal (OSNMA: no data) · Kalman filter nominal",
     "attack_probability": 0.01,
     "n95_minutes": 14.2,
     "n95_uncertainty_minutes": 1.2,
-    "osnma_status": "OK",
+    "osnma_status": "NO_DATA",
     "siem_forwarded": false
   },
   {
@@ -22,11 +22,11 @@
     "ts": "2026-11-28T17:59:50Z",
     "severity": "info",
     "status": "trusted",
-    "summary": "PMU IEEE C37.118 clock offset nominal (Δt = 0.08 µs), OSNMA ✓",
+    "summary": "PMU IEEE C37.118 clock offset nominal (Δt = 0.08 µs) · OSNMA: no data",
     "attack_probability": 0.02,
     "n95_minutes": 18.5,
     "n95_uncertainty_minutes": 1.8,
-    "osnma_status": "OK",
+    "osnma_status": "NO_DATA",
     "siem_forwarded": false
   },
   {
@@ -41,7 +41,7 @@
     "attack_probability": 0.03,
     "n95_minutes": 26.0,
     "n95_uncertainty_minutes": 2.1,
-    "osnma_status": "OK",
+    "osnma_status": "NO_DATA",
     "siem_forwarded": false
   },
   {
@@ -52,11 +52,11 @@
     "ts": "2026-11-28T17:55:40Z",
     "severity": "info",
     "status": "trusted",
-    "summary": "Galileo E1B navigation MAC verified · Holdover reserve N95 = 22.4 min",
+    "summary": "GNSS receiver nominal (OSNMA: no data) · Holdover reserve N95 = 22.4 min",
     "attack_probability": 0.05,
     "n95_minutes": 22.4,
     "n95_uncertainty_minutes": 1.9,
-    "osnma_status": "OK",
+    "osnma_status": "NO_DATA",
     "siem_forwarded": false
   }
 ]

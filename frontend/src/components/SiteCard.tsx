@@ -212,7 +212,7 @@ export const SiteCard: React.FC<SiteCardProps> = ({
             </div>
             <div className="mt-1.5 flex items-baseline gap-1 font-mono tabular-nums">
               <span className="text-2xl font-extrabold tracking-tight text-[#F3F5F8] sm:text-3xl">
-                {site.n95_minutes.toFixed(1)}
+                {site.n95_minutes !== null ? site.n95_minutes.toFixed(1) : '—'}
               </span>
               <span className="text-xs font-bold text-[#C084FC]">
                 В± {site.n95_uncertainty_minutes.toFixed(1)}m

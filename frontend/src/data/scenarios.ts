@@ -52,9 +52,13 @@ export const SCENARIOS: ScenarioDefinition[] = [
 ];
 
 export function getGalileoConstellation(site: SiteTelemetry): GalileoSvStatus[] {
+  // Contract rule: if OSNMA had no data (undefined/null), never fabricate 7 SVs as VALID or FAIL
+  if (site.osnma_authenticated === undefined) {
+    return [];
+  }
   const isUntrusted = site.status === 'untrusted';
   const isSuspicious = site.status === 'suspicious';
-  const osnmaOk = site.osnma_authenticated ?? site.status === 'trusted';
+  const osnmaOk = site.osnma_authenticated;
 
   if (isUntrusted) {
     return [
@@ -205,7 +209,7 @@ export function buildScenarioStage1(
       'substation-kyiv-01': {
         status: 'suspicious',
         verdict: 'suspicious',
-        attack_probability: 0.50,
+        attack_probability: REAL_TG_SFMC_RESULTS.noDataPriorP,
         attack_probability_ci: 0.04,
         osnma_authenticated: undefined,
         holdover_measured: false,
@@ -222,8 +226,8 @@ export function buildScenarioStage1(
             passed: undefined,
           },
         ],
-        n95_minutes: 18.0,
-        n95_uncertainty_minutes: 1.8,
+        n95_minutes: null,
+        n95_uncertainty_minutes: 0,
         recommendation: `TG_SFMC (t = ${REAL_TG_SFMC_RESULTS.attackStartSec} s): Receiver lost lock (suspect / no_data). Do not trust GNSS during blind seconds.`,
         updated_at: nowIso,
       },
@@ -238,8 +242,8 @@ export function buildScenarioStage1(
         severity: 'warning',
         status: 'suspicious',
         summary: `TG_SFMC (${REAL_TG_SFMC_RESULTS.fileName}): t = ${REAL_TG_SFMC_RESULTS.attackStartSec} s loss of lock → verdict SUSPECT (no_data, ${REAL_TG_SFMC_RESULTS.blindSuspectSec} blind s)`,
-        attack_probability: 0.50,
-        n95_minutes: 0,
+        attack_probability: REAL_TG_SFMC_RESULTS.noDataPriorP,
+        n95_minutes: null,
         osnma_status: 'NO_DATA',
         siem_forwarded: true,
       },
@@ -376,7 +380,7 @@ export function buildScenarioStage2(
       'substation-kyiv-01': {
         status: 'untrusted',
         verdict: 'do_not_trust',
-        attack_probability: 0.98,
+        attack_probability: REAL_TG_SFMC_RESULTS.attackComputedP,
         attack_probability_ci: 0.02,
         osnma_authenticated: undefined,
         hardware_holdover_active: true,
@@ -391,15 +395,15 @@ export function buildScenarioStage2(
             passed: false,
           },
           {
-            code: 'CN0_UNIFORM',
-            label: `C/N₀ Spread Drop ${REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz} → ${REAL_TG_SFMC_RESULTS.cn0StdAttackDbHz} dB-Hz`,
-            value: REAL_TG_SFMC_RESULTS.cn0StdAttackDbHz,
-            unit: 'dB-Hz',
+            code: 'CUSUM_ALARM',
+            label: `CUSUM Alarm (verdict: distrust · replay.py)`,
             passed: false,
           },
           {
-            code: 'CUSUM_ALARM_OK',
-            label: `Clock Drift ${REAL_TG_SFMC_RESULTS.clockDriftPpm} ppm Unchanged (Position Spoof, Not Time Push)`,
+            code: 'CN0_UNIFORM_OK',
+            label: `C/N₀ Spread ${REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz} → ${REAL_TG_SFMC_RESULTS.cn0StdAttackDbHz} dB-Hz (above uniform threshold)`,
+            value: REAL_TG_SFMC_RESULTS.cn0StdAttackDbHz,
+            unit: 'dB-Hz',
             passed: true,
           },
           {
@@ -408,8 +412,8 @@ export function buildScenarioStage2(
             passed: undefined,
           },
         ],
-        n95_minutes: 10.2,
-        n95_uncertainty_minutes: 1.4,
+        n95_minutes: null,
+        n95_uncertainty_minutes: 0,
         recommendation: `TG_SFMC (${REAL_TG_SFMC_RESULTS.fileName}): DISTRUST in ${REAL_TG_SFMC_RESULTS.timeToAlarmSec} s (${REAL_TG_SFMC_RESULTS.attackDistrustSec}/${REAL_TG_SFMC_RESULTS.attackDistrustSec} s). Position jumped ${REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} m (max ${REAL_TG_SFMC_RESULTS.posJumpAttackMaxM} m); clock drift unchanged.`,
         updated_at: nowIso,
       },
@@ -424,8 +428,8 @@ export function buildScenarioStage2(
         severity: 'critical',
         status: 'untrusted',
         summary: `TG_SFMC (${REAL_TG_SFMC_RESULTS.fileName}): DISTRUST in ${REAL_TG_SFMC_RESULTS.timeToAlarmSec} s · pos_jump ${REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} m (max ${REAL_TG_SFMC_RESULTS.posJumpAttackMaxM} m), cn0_std ${REAL_TG_SFMC_RESULTS.cn0StdAttackDbHz} dB-Hz · OSNMA no data`,
-        attack_probability: 0.98,
-        n95_minutes: 0,
+        attack_probability: REAL_TG_SFMC_RESULTS.attackComputedP,
+        n95_minutes: null,
         osnma_status: 'NO_DATA',
         siem_forwarded: true,
       },

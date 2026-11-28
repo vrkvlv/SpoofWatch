@@ -39,8 +39,9 @@ export interface SiteTelemetry {
   is_live_sensor?: boolean;
   checks_used?: string[];
   holdover_measured?: boolean;
+  osc?: 'tcxo' | 'ocxo' | 'rubidium' | string;
   reasons: DetectionReason[];
-  n95_minutes: number;
+  n95_minutes: number | null;
   n95_uncertainty_minutes: number;
   recommendation: string;
   clock_cone: ClockConeData;
@@ -59,7 +60,7 @@ export interface SpoofEvent {
   status?: SiteStatus;
   summary: string;
   attack_probability: number;
-  n95_minutes: number;
+  n95_minutes: number | null;
   n95_uncertainty_minutes?: number;
   osnma_status?: 'OK' | 'FAIL' | 'DEGRADED' | 'NO_DATA';
   siem_forwarded?: boolean;
