@@ -2,7 +2,9 @@
 //
 // Gets the verdict for its site in two ways (whichever is available):
 //   - polls GET BACKEND_URL/sites/SITE_ID every second (needs nothing from the backend team),
-//   - accepts POST /alert with the SIEM alert JSON {"verdict", "p_attack", "reasons", "holdover_min"}.
+//   - accepts POST /alert with the SIEM alert JSON {"verdict", "p_attack", "reasons", "holdover_min"},
+//     only with the header X-SpoofWatch-Token = ALERT_TOKEN (threat model T2: otherwise one request
+//     with "verdict": "trust" would silence the alarm). No token configured -> /alert is disabled.
 // The board then:
 //   - shows the verdict on the on-board RGB LED (green / yellow / blinking red),
 //   - on "distrust" switches the substation to its own clock (the ESP32 crystal) and counts the
@@ -28,6 +30,9 @@
 #endif
 #ifndef SITE_ID
 #define SITE_ID ""
+#endif
+#ifndef ALERT_TOKEN      // no token configured -> POST /alert stays disabled
+#define ALERT_TOKEN ""
 #endif
 
 // ================================ state ================================
@@ -181,9 +186,27 @@ static bool applyServerJson(const String& body) {
   return true;
 }
 
+static const char* TOKEN_HEADER = "X-SpoofWatch-Token";
+
+// Compares the request token with ALERT_TOKEN in constant time. Called by: handleAlert.
+static bool tokenOk(const String& got) {
+  const char* want = ALERT_TOKEN;
+  size_t n = strlen(want);
+  if (n == 0 || got.length() != n) return false;
+  uint8_t diff = 0;
+  for (size_t i = 0; i < n; ++i) diff |= (uint8_t)got[i] ^ (uint8_t)want[i];
+  return diff == 0;
+}
+
 // POST /alert — verdict pushed by the server (same JSON as the SIEM alert). Called by: WebServer.
 static void handleAlert() {
   g_server.sendHeader("Access-Control-Allow-Origin", "*");
+  if (!strlen(ALERT_TOKEN)) { g_server.send(403, "text/plain", "alert endpoint disabled: set ALERT_TOKEN"); return; }
+  if (!tokenOk(g_server.header(TOKEN_HEADER))) {
+    Serial.printf("rejected /alert from %s: bad or missing token\n", g_server.client().remoteIP().toString().c_str());
+    g_server.send(401, "text/plain", "unauthorized");
+    return;
+  }
   if (g_demoActive) { g_server.send(409, "text/plain", "demo mode, press BOOT to return"); return; }
   if (!applyServerJson(g_server.arg("plain"))) { g_server.send(400, "text/plain", "missing verdict"); return; }
   g_server.send(200, "text/plain", "ok");
@@ -283,6 +306,8 @@ void setup() {
   g_server.on("/", HTTP_GET, handleRoot);
   g_server.on("/state", HTTP_GET, handleState);
   g_server.on("/alert", HTTP_POST, handleAlert);
+  const char* headers[] = {TOKEN_HEADER};
+  g_server.collectHeaders(headers, 1);  // WebServer drops custom headers unless asked to keep them
   g_server.begin();
 }
 

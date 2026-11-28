@@ -23,5 +23,8 @@ constexpr double TICKS_EMA_ALPHA  = 1.0 / 16;  // smoothing of the ESP32 timebas
 
 // ---- Network ----
 constexpr const char* SITE_ID        = "window-sensor";
+constexpr const char* SITE_NAME      = "Live sensor (GNSS module at the window)";
+constexpr const char* SECTOR         = "energy";
+constexpr const char* OSC            = "tcxo";   // DS3231 is a temperature-compensated XO
 constexpr uint32_t    HTTP_TIMEOUT_MS = 400;
 constexpr int         HTTP_QUEUE_LEN  = 10;  // measurements waiting to be sent; oldest dropped

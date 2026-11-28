@@ -2,10 +2,11 @@
 //
 // Every GNSS second (PPS edge) it produces one measurement:
 //   offset_ns    phase of the DS3231 RTC 1 Hz edge relative to the GNSS PPS edge (unwrapped)
-//   time_error_s offset relative to the first sample, in seconds (what Detector.step() expects)
-//   cn0_std      spread of satellite SNR (dB-Hz) from NMEA GSV
-//   pos_jump_m   distance of the GGA fix from a fixed reference point
+//   time_error   offset relative to the first sample, in seconds (what Detector.step() expects)
+//   cn0_std      sample std of satellite SNR (dB-Hz) from NMEA GSV
+//   pos_jump     distance of the GGA fix from a fixed reference point, m
 //   osnma_ok     null: this receiver does not verify OSNMA
+// JSON fields follow docs/contracts/measurement.json (missing value = null, never 0 or -1).
 //
 // Output:
 //   Serial  "CLK,<second>,<offset_ns>"  -> sensor/logs/clock_log.csv for math/analyze_clock.py
@@ -98,6 +99,7 @@ struct Fix {
   double lat = NAN, lon = NAN;  // degrees
   int    sats = 0;
   char   utc[12] = "";
+  char   date[8] = "";  // ddmmyy from the last RMC; GGA carries only the time
 };
 
 static Fix    g_fix;
@@ -147,6 +149,8 @@ static void handleNmea(char* s) {
     g_fix.lon = nmeaToDeg(f[4], f[5]);
     g_fix.sats = atoi(f[7]);
     strlcpy(g_fix.utc, f[1], sizeof g_fix.utc);
+  } else if (!strcmp(type, "RMC") && n >= 10 && strlen(f[9]) == 6) {
+    strlcpy(g_fix.date, f[9], sizeof g_fix.date);
   } else if (!strcmp(type, "GSV")) {
     // groups of 4 from field 4: PRN, elevation, azimuth, SNR (empty SNR = not tracked)
     for (int i = 4; i + 3 < n; i += 4)
@@ -204,7 +208,7 @@ static double posJumpM() {
 
 // ================================ HTTP sender ================================
 
-struct Msg { char json[384]; };
+struct Msg { char json[512]; };
 static QueueHandle_t     g_queue = nullptr;
 static volatile uint32_t g_httpFails = 0;
 
@@ -278,15 +282,28 @@ static void onSecond(uint32_t second, uint32_t ppsTick, uint32_t sqwTick, uint32
   g_nSnr = 0;
   double jump = posJumpM();
 
-  char te[24], cs[16], pj[16], json[384];
+  // ISO 8601 UTC from GGA time + RMC date, null until both are known
+  char utc[32] = "null";
+  if (strlen(g_fix.utc) >= 6 && strlen(g_fix.date) == 6)
+    snprintf(utc, sizeof utc, "\"20%.2s-%.2s-%.2sT%.2s:%.2s:%.2sZ\"", g_fix.date + 4, g_fix.date + 2,
+             g_fix.date, g_fix.utc, g_fix.utc + 2, g_fix.utc + 4);
+
+  // map position: the reference point once known, else the current fix
+  bool refReady = (REF_LAT_DEG != 0.0 && REF_LON_DEG != 0.0) || g_nRef >= REF_FIX_SECONDS;
+  double lat = refReady ? g_refLat : g_fix.lat, lon = refReady ? g_refLon : g_fix.lon;
+
+  char te[24], cs[16], pj[16], la[20], lo[20], json[512];
   jsonNum(te, sizeof te, "%.6e", timeErrorS);
   jsonNum(cs, sizeof cs, "%.2f", cn0);
   jsonNum(pj, sizeof pj, "%.2f", jump);
+  jsonNum(la, sizeof la, "%.7f", lat);
+  jsonNum(lo, sizeof lo, "%.7f", lon);
   snprintf(json, sizeof json,
-           "{\"site_id\":\"%s\",\"seq\":%lu,\"gnss_utc\":\"%s\",\"time_error_s\":%s,"
-           "\"cn0_std\":%s,\"pos_jump_m\":%s,\"osnma_ok\":null,\"fix\":%s,\"sats\":%d}",
-           SITE_ID, (unsigned long)second, g_fix.utc, te, cs, pj,
-           g_fix.valid ? "true" : "false", g_fix.sats);
+           "{\"site_id\":\"%s\",\"site_name\":\"%s\",\"sector\":\"%s\",\"osc\":\"%s\","
+           "\"seq\":%lu,\"gnss_utc\":%s,\"time_error\":%s,\"cn0_std\":%s,\"pos_jump\":%s,"
+           "\"osnma_ok\":null,\"fix\":%s,\"sats\":%d,\"lat\":%s,\"lon\":%s}",
+           SITE_ID, SITE_NAME, SECTOR, OSC, (unsigned long)second, utc, te, cs, pj,
+           g_fix.valid ? "true" : "false", g_fix.sats, la, lo);
   Serial.printf("MEAS,%s\n", json);
   enqueue(json);
 
