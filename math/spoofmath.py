@@ -11,9 +11,12 @@ TOLERANCE = {"energy": 1e-6, "telecom": 1.5e-6}
 R_GNSS = (20e-9) ** 2  # GNSS time measurement noise: 20 ns
 
 
-def clock_model(osc, dt=1.0):
-    """Matrices of the clock model: state = [time error x, frequency error y]."""
-    q1, q2 = OSCILLATORS[osc]["q1"], OSCILLATORS[osc]["q2"]
+def clock_model(osc, dt=1.0, q=None):
+    """Matrices of the clock model: state = [time error x, frequency error y].
+    q = (q1, q2) overrides the catalogue entry with numbers measured on the real clock
+    (fit_q1_q2 on its Allan deviation). A catalogue oscillator is a guess about someone
+    else's hardware; the fitted pair describes the receiver actually in front of us."""
+    q1, q2 = q if q is not None else (OSCILLATORS[osc]["q1"], OSCILLATORS[osc]["q2"])
     F = np.array([[1.0, dt], [0.0, 1.0]])
     Q = np.array([[q1 * dt + q2 * dt**3 / 3, q2 * dt**2 / 2],
                   [q2 * dt**2 / 2,           q2 * dt]])

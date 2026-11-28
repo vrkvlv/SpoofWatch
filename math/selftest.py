@@ -10,12 +10,20 @@ Guards the four things that actually broke or could break silently:
 Called by: you from the command line, before every merge into main.
 Calls: spoofmath, detector, numpy.
 """
+import os
 import sys
 
 import numpy as np
 
 from detector import Detector, siem_alert
+from replay import load_track
 from spoofmath import allan_deviation, fit_q1_q2
+
+# Real FGI recording, converted by data/pipeline/fgi_to_track.py. Not in git (data never is),
+# so this part is skipped when the file is not there.
+FGI_TRACK = os.path.join("..", "data", "processed", "gnss_track_fgi.csv")
+FGI_CLEAN_UNTIL = 95     # the receiver loses lock here and the spoofed position takes over
+FGI_SETTINGS = dict(osc="tcxo", sigma_ns=14, pos_jump_m=34, q=(1.483e-15, 8.550e-19))
 
 ATTACK_START_S = 1800        # where make_test_data.py starts the time pull
 MAX_DETECT_S = 60            # we claim seconds, not minutes
@@ -91,10 +99,37 @@ def check_allan_chain():
               f"{got:.3e} vs {want:.3e} (x{ratio:.2f})")
 
 
+def check_fgi_track():
+    """Replays the real FGI recording: no distrust while it is clean, distrust once the
+    spoofed position takes over, and the gaps fed as seconds without measurements."""
+    if not os.path.exists(FGI_TRACK):
+        print(f"SKIP  real FGI track ({FGI_TRACK} not present)")
+        return
+
+    det = Detector(osc=FGI_SETTINGS["osc"], sector="energy",
+                   r_gnss=(FGI_SETTINGS["sigma_ns"] * 1e-9) ** 2,
+                   pos_jump_m=FGI_SETTINGS["pos_jump_m"], q=FGI_SETTINGS["q"])
+    clean_distrust, blind, first_distrust = 0, 0, None
+    for second, row, is_blind in load_track(FGI_TRACK):
+        blind += is_blind
+        r = det.step(row["time_error_s"], row["cn0_std"], row["pos_jump_m"], row["osnma_ok"])
+        if second < FGI_CLEAN_UNTIL:
+            clean_distrust += r["verdict"] == "distrust"
+        elif r["verdict"] == "distrust" and first_distrust is None:
+            first_distrust = second
+
+    check("FGI: gaps are replayed as seconds without measurements", blind == 25, f"{blind} s")
+    check("FGI: no distrust while the recording is clean",
+          clean_distrust == 0, f"{clean_distrust} seconds")
+    check("FGI: spoofed position is distrusted",
+          first_distrust is not None, f"first at second {first_distrust}")
+
+
 if __name__ == "__main__":
     check_detection()
     check_sensor_without_time()
     check_allan_chain()
+    check_fgi_track()
     print()
     if failures:
         print(f"{len(failures)} check(s) failed: {', '.join(failures)}")
