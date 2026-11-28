@@ -107,19 +107,21 @@ docker compose exec wazuh.manager /var/ossec/bin/wazuh-control restart
 Send a simulated GNSS spoofing measurement to the backend:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/measurements \
+curl -s -X POST http://127.0.0.1:8000/measurements \
   -H "Content-Type: application/json" \
   -d '{
-    "site_id": "substation-kyiv-1",
-    "site_name": "Substation Kyiv-North",
-    "sector": "energy",
-    "osc": "ocxo",
-    "lat": 50.4501,
-    "lon": 30.5234,
-    "time_error": 0.0000045,
-    "cn0_std": 0.4,
-    "pos_jump": 15.0,
-    "osnma_ok": 0
+    "site_id": "substation-kyiv-01",
+    "seq": 128,
+    "gnss_utc": "2023-10-03T14:21:50Z",
+    "time_error": 0.0080374,
+    "cn0_std": 3.30,
+    "pos_jump": 65.56,
+    "osnma_ok": null,
+    "fix": true,
+    "sats": 11,
+    "lat": 60.18226,
+    "lon": 24.82844,
+    "sector": "energy"
   }'
 ```
 

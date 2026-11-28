@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from typing import Optional
 
 import sys
 from pathlib import Path
@@ -32,15 +33,19 @@ app.add_middleware(
 
 class MeasurementIn(BaseModel):
     site_id: str
-    site_name: str= "" 
-    sector: str = DEFAULT_SECTOR      # energy / telecom / port
-    osc: str = DEFAULT_OSCILLATOR     # clock type
-    lat: float                        # latitude for the map
-    lon: float                        #  longitude for the map
-    time_error: float                 # GNSS vs local clock difference in seconds
-    cn0_std: float       # signal strength spread across satellites in dB-Hz
-    pos_jump: float      # position jump of static receiver in meters
-    osnma_ok: int      # 1 if Galileo OSNMA passed, 0 if failed
+    seq: Optional[int] = None
+    gnss_utc: Optional[str] = None
+    time_error: Optional[float] = None
+    cn0_std: Optional[float] = None
+    pos_jump: Optional[float] = None
+    osnma_ok: Optional[int] = None
+    fix: Optional[bool] = None
+    sats: Optional[int] = None
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    site_name: str = ""
+    sector: str = DEFAULT_SECTOR
+    osc: str = DEFAULT_OSCILLATOR
 
 
 detectors = {}    # site_id -> Detector
