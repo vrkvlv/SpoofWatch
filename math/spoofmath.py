@@ -64,6 +64,8 @@ def cusum_update(s_up, s_down, z, k=0.5):
 
 # Each check: (P(check fired | attack), P(check fired | no attack))
 CHECKS = {
+    "time_jump":     (0.50, 0.005),   # one epoch far off the prediction: a hard time step,
+                                      # but also what a receiver does when it reacquires
     "osnma_fail":    (0.90, 0.01),
     "cn0_uniform":   (0.80, 0.05),
     "position_jump": (0.60, 0.01),
@@ -71,12 +73,29 @@ CHECKS = {
 }
 
 
-def attack_probability(fired, prior=0.01):
+EVIDENCE_ONLY = True
+"""Whether a check that did NOT fire counts as evidence that nothing is wrong.
+
+It used to. The weights in CHECKS say things like "CUSUM fires in 95% of attacks", so a
+silent CUSUM divided the odds by about 20, and the same for every other quiet check. The
+assumption behind that is one homogeneous kind of attack that moves everything at once.
+Real spoofing is not like that: the FGI TG_SFMC recording moves the position by 67 m and
+leaves the clock alone, so the time checks are correctly silent - and under the old rule
+their silence outvoted the position check and the site read "trust" while it was being
+spoofed. Measured: p = 0.0032 with the old rule, p = 0.3774 counting only evidence.
+
+Counting only what fired costs nothing on the clean data we have (0 extra non-trust
+seconds over 1800 s of synthetic and 95 s of real clean recording) and is the conservative
+direction for a safety system. Set to False to reproduce the old numbers."""
+
+
+def attack_probability(fired, prior=0.01, evidence_only=EVIDENCE_ONLY):
     """Combines checks with log-likelihood ratios.
     fired = dict name -> True (fired) / False (did not fire) / None (sensor cannot measure it).
     A None check is skipped entirely: missing data is not evidence that nothing is wrong.
     Counting it as "did not fire" would push the probability down for every second the
-    phone sensor runs, and the site would stay green for the wrong reason."""
+    phone sensor runs, and the site would stay green for the wrong reason.
+    A False check is skipped too while evidence_only is set - see the note above it."""
     log_odds = np.log(prior / (1 - prior))
     for name, is_fired in fired.items():
         if is_fired is None:
@@ -84,7 +103,7 @@ def attack_probability(fired, prior=0.01):
         p_att, p_clean = CHECKS[name]
         if is_fired:
             log_odds += np.log(p_att / p_clean)
-        else:
+        elif not evidence_only:
             log_odds += np.log((1 - p_att) / (1 - p_clean))
     return 1 / (1 + np.exp(-log_odds))
 

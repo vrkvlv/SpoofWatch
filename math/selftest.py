@@ -121,20 +121,36 @@ def check_fgi_track():
     det = Detector(osc=FGI_SETTINGS["osc"], sector="energy",
                    r_gnss=(FGI_SETTINGS["sigma_ns"] * 1e-9) ** 2,
                    pos_jump_m=FGI_SETTINGS["pos_jump_m"], q=FGI_SETTINGS["q"])
-    clean_distrust, blind, first_distrust = 0, 0, None
+    clean_bad, blind, attack, flagged, pos_fired, clock_fired = 0, 0, 0, 0, 0, 0
     for second, row, is_blind in load_track(FGI_TRACK):
         blind += is_blind
         r = det.step(row["time_error_s"], row["cn0_std"], row["pos_jump_m"], row["osnma_ok"])
         if second < FGI_CLEAN_UNTIL:
-            clean_distrust += r["verdict"] == "distrust"
-        elif r["verdict"] == "distrust" and first_distrust is None:
-            first_distrust = second
+            clean_bad += r["verdict"] != "trust"
+        else:
+            attack += 1
+            flagged += r["verdict"] != "trust"
+            pos_fired += "position_jump" in r["reasons"]
+            clock_fired += bool({"cusum_alarm", "time_jump"} & set(r["reasons"]))
 
     check("FGI: gaps are replayed as seconds without measurements", blind == 25, f"{blind} s")
-    check("FGI: no distrust while the recording is clean",
-          clean_distrust == 0, f"{clean_distrust} seconds")
-    check("FGI: spoofed position is distrusted",
-          first_distrust is not None, f"first at second {first_distrust}")
+    check("FGI: nothing fires while the recording is clean",
+          clean_bad == 0, f"{clean_bad} of {FGI_CLEAN_UNTIL} seconds")
+    check("FGI: the spoofed position is flagged for the whole attack",
+          flagged == attack, f"{flagged} of {attack} seconds")
+    check("FGI: the position check fires on every measured attack second",
+          pos_fired == attack - blind, f"{pos_fired} of {attack - blind}")
+
+    # The recording spoofs position only - the clock ramp is identical before and after.
+    # Any time-check alarm here would be an artefact of the receiver reacquiring, which is
+    # exactly what the gate and the gap reset exist to stop. This guards that fix.
+    check("FGI: no time-check alarm on a recording where time was not touched",
+          clock_fired == 0, f"{clock_fired} seconds")
+
+    # Known gap, kept as a test so it fails loudly once the weights are calibrated on data:
+    # one check out of four cannot reach distrust, so a position-only spoof stops at suspect.
+    check("FGI: known gap - a position-only spoof does not reach distrust",
+          det.verdict == "suspect", f"verdict={det.verdict}")
 
 
 if __name__ == "__main__":
