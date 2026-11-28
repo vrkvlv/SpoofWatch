@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[2] / "math"))
 
 from detector import Detector, siem_alert
+from spoofmath import TOLERANCE
 from backend.siem.wazuh import send_to_wazuh
 
 DEFAULT_OSCILLATOR = "ocxo"
@@ -56,7 +57,8 @@ events_log = []   # list of alerts
 def get_or_create_detector(site_id, osc, sector):
     """Called by receive_measurement; gets or creates a detector for the site"""
     if site_id not in detectors:
-        safe_sector = sector if sector in ("energy", "telecom") else DEFAULT_SECTOR
+        valid_sectors = set(TOLERANCE.keys()) | {"energy", "telecom", "port"}
+        safe_sector = sector if (sector in valid_sectors and sector in TOLERANCE) else DEFAULT_SECTOR
         safe_osc = osc if osc in ("tcxo", "ocxo", "rubidium") else DEFAULT_OSCILLATOR
         detectors[site_id] = Detector(osc=safe_osc, sector=safe_sector)
     return detectors[site_id]
@@ -67,7 +69,7 @@ def send_alert(site_id, verdict):
     alert_payload = siem_alert(site_id, verdict)
     sent = send_to_wazuh(alert_payload)
     print(f"[SIEM] Sent to Wazuh ({sent}): {alert_payload}")
-    
+
 
 # API routes
 @app.get("/health")
@@ -79,7 +81,13 @@ def health_check():
 @app.post("/measurements")
 def receive_measurement(data: MeasurementIn):
     """Runs detector step, updates site state, triggers SIEM alert if needed."""
-    detector = get_or_create_detector(data.site_id, data.osc, data.sector)
+    prev = sites_state.get(data.site_id, {})
+    effective_sector = data.sector or prev.get("sector") or DEFAULT_SECTOR
+    effective_name = data.site_name if data.site_name else prev.get("site_name", "")
+    effective_lat = data.lat if data.lat is not None else prev.get("lat")
+    effective_lon = data.lon if data.lon is not None else prev.get("lon")
+
+    detector = get_or_create_detector(data.site_id, data.osc, effective_sector)
 
     verdict = detector.step(
         time_error=data.time_error,
@@ -90,10 +98,10 @@ def receive_measurement(data: MeasurementIn):
 
     site_record = {
         "site_id": data.site_id,
-        "site_name": data.site_name,
-        "sector": data.sector,
-        "lat": data.lat,
-        "lon": data.lon,
+        "site_name": effective_name,
+        "sector": effective_sector,
+        "lat": effective_lat,
+        "lon": effective_lon,
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "time_error_s": data.time_error,
         "osnma_ok": data.osnma_ok,
