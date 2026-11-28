@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   ShieldSlash,
   Table,
+  TerminalWindow,
   Warning,
   X,
 } from '@phosphor-icons/react';
@@ -24,9 +25,12 @@ import type {
   WorkspacePageId,
 } from '@/types/spoofwatch';
 import { getGalileoConstellation } from '@/data/scenarios';
+import { REAL_TG_SFMC_RESULTS } from '@/data/realResults';
 import { buildWazuhSiemPayload } from '@/services/api';
 import { UI_COPY, type UiLang } from '@/data/i18n';
 import { ClockConeChart } from '@/components/ClockConeChart';
+import AeroShards from '@/components/ui/AeroShards';
+import StrokeText from '@/components/ui/StrokeText';
 import type { RocProfileId } from '@/components/LeftPageSidebar';
 import { cn } from '@/lib/utils';
 
@@ -43,6 +47,7 @@ type DetailDrawerId =
 
 interface CenterWorkspaceStageProps {
   activePage: WorkspacePageId;
+  onSelectPage: (page: WorkspacePageId) => void;
   sites: SiteTelemetry[];
   selectedSite: SiteTelemetry | null;
   onSelectSite: (id: string) => void;
@@ -69,6 +74,7 @@ function formatUtcTime(iso: string): string {
  */
 export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
   activePage,
+  onSelectPage,
   sites,
   selectedSite,
   onSelectSite,
@@ -182,10 +188,147 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
   };
 
   return (
-    <div className="lux-dot-canvas relative flex h-full w-full flex-col overflow-hidden rounded-2xl border border-[#A855F7]/15">
+    <div
+      className={cn(
+        'lux-dot-canvas relative flex h-full w-full flex-col overflow-hidden rounded-2xl',
+        activePage === 'general' ? 'border-transparent' : 'border border-[#A855F7]/15'
+      )}
+    >
+      {/* Interactive WebGPU AeroShards placed directly behind the SpoofWatch hero & cards */}
+      {activePage === 'general' && (
+        <div className="pointer-events-none absolute inset-0 z-0">
+          <AeroShards
+            shardColor="#896ABD"
+            accentColor="#A855F7"
+            placement="full"
+            material="glass"
+            markers="plus"
+            count={1300}
+            depthOfField={0.75}
+            vignette={0.3}
+            mouseInteraction
+            pulseOnClick
+            holdToGather
+            lightMode={false}
+            shardSize={1}
+            spread={1}
+            twist={1}
+            billow={1}
+            speed={1}
+            scale={1}
+            glow={0.35}
+            grain={0.06}
+            intro
+            mouseStrength={0.6}
+            parallax={0.5}
+            paused={false}
+            onError={(err) => console.error('[AeroShards]', err)}
+          />
+        </div>
+      )}
+
       {/* Main Spacious Canvas */}
-      <div className="flex flex-1 flex-col justify-center overflow-y-auto px-6 py-8 sm:px-12">
+      <div className="relative z-10 flex flex-1 flex-col justify-center overflow-y-auto px-6 py-8 sm:px-12">
         <AnimatePresence mode="wait">
+          {/* ==================== PAGE 0: GENERAL HUB (No Left Sidebar · 4 Coordination Buttons) ==================== */}
+          {activePage === 'general' && (
+            <motion.div
+              key="stage-general"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.24 }}
+              className="mx-auto flex w-full max-w-4xl flex-col items-center text-center space-y-6"
+            >
+              <div className="w-full">
+                <div className="mx-auto w-full max-w-3xl text-[#F7F5FF]">
+                  <StrokeText
+                    text="Spoof Watch"
+                    strokeColor="#A78BFA"
+                    strokeStyle="solid"
+                    strokeWidth={1.4}
+                    dashLength={10}
+                    drawDuration={1.6}
+                    fillDelay={0.2}
+                    stagger={0.05}
+                    ease="power2.out"
+                    trigger="mount"
+                    fillMode="wipe"
+                    wipeFrom="left"
+                    fontSize={128}
+                    fontWeight={800}
+                    letterSpacing={-4}
+                    marching={false}
+                    hoverRedraw
+                    shadow={false}
+                    fontFamily="inherit"
+                    reverse={false}
+                  />
+                </div>
+              </div>
+
+              {/* 4 Coordination Buttons — Wide 2x2 Low-Profile Monochrome Grid */}
+              <div className="grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2">
+                {(
+                  [
+                    {
+                      id: 'telemetry' as const,
+                      title: 'Телеметрія',
+                      sub: `N₉₅ = ${selectedSite.n95_minutes.toFixed(1)}m`,
+                      Icon: Cpu,
+                    },
+                    {
+                      id: 'osnma' as const,
+                      title: 'Galileo',
+                      sub: `${authedSvs}/${constellation.length} SV OSNMA`,
+                      Icon: ShieldCheck,
+                    },
+                    {
+                      id: 'analytics' as const,
+                      title: 'Метрики',
+                      sub: 'FGI 227/227',
+                      Icon: ChartLineUp,
+                    },
+                    {
+                      id: 'soc' as const,
+                      title: 'SOC',
+                      sub: `Wazuh (${events.length})`,
+                      Icon: TerminalWindow,
+                    },
+                  ] as const
+                ).map((item) => {
+                  const Icon = item.Icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectPage(item.id)}
+                      className="group flex items-center justify-between gap-4 rounded-xl border border-white/15 bg-[#050507]/85 px-6 py-4 text-left backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-white/60 hover:bg-white/[0.08] cursor-pointer"
+                    >
+                      <div className="flex items-center gap-4">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.07] text-white ring-1 ring-white/15 transition-colors duration-200 group-hover:bg-white group-hover:text-black">
+                          <Icon weight="duotone" className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <div className="text-base font-bold tracking-tight text-white">
+                            {item.title}
+                          </div>
+                          <div className="mt-0.5 font-mono text-xs text-neutral-400 transition-colors group-hover:text-neutral-200">
+                            {item.sub}
+                          </div>
+                        </div>
+                      </div>
+                      <ArrowRight
+                        weight="bold"
+                        className="h-4 w-4 shrink-0 text-white/35 transition-all duration-200 group-hover:translate-x-1 group-hover:text-white"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+
           {/* ==================== PAGE 1: TELEMETRY & N95 (Airy Hero + Interactive Modules) ==================== */}
           {activePage === 'telemetry' && (
             <motion.div
@@ -362,7 +505,9 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                   GALILEO E1B · 1575.42 MHz · I/NAV
                 </span>
                 <h1 className="text-3xl font-extrabold tracking-tight text-[#F7F5FF] sm:text-4xl">
-                  {selectedSite.status === 'trusted'
+                  {selectedSite.osnma_authenticated === undefined
+                    ? 'OSNMA: немає даних у поточному записі (no data)'
+                    : selectedSite.osnma_authenticated
                     ? `${authedSvs}/${constellation.length} супутників автентифіковано`
                     : 'Порушено криптопідпис OSNMA'}
                 </h1>
@@ -435,7 +580,7 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
             >
               <div className="space-y-3">
                 <span className="inline-flex items-center gap-2 rounded-full border border-[#A855F7]/30 bg-[#A855F7]/12 px-3 py-1 font-mono text-xs font-bold text-[#C084FC]">
-                  FGI-SPOOFREPO · AUC = 0.994 ± 0.003
+                  REAL FGI-SPOOFREPO · {REAL_TG_SFMC_RESULTS.scenarioCode} ({REAL_TG_SFMC_RESULTS.totalSec} s, {REAL_TG_SFMC_RESULTS.fileName})
                 </span>
                 <h1 className="text-3xl font-extrabold tracking-tight text-[#F7F5FF] sm:text-4xl">
                   До та Після SpoofWatch
@@ -445,25 +590,25 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
               <div className="grid grid-cols-1 gap-6 border-y border-[#A855F7]/15 py-7 sm:grid-cols-2">
                 <div>
                   <div className="font-mono text-xs font-semibold uppercase text-[#EF4444]">
-                    Звичайний GNSS-приймач
+                    Без SpoofWatch (звичайний приймач)
                   </div>
                   <div className="mt-2 font-mono text-4xl font-black text-[#EF4444]">
-                    0% виявлення
+                    Ніколи
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-[#9E95B3]">
-                    Синхронний спуфінг (TG_DFMC) непомітно захоплює фазу часу без стрибка координат.
+                    Позиція зміщена на <strong className="text-[#F7F5FF]">{REAL_TG_SFMC_RESULTS.posJumpAttackMedianM.toFixed(1)} м</strong> (медіана, до {REAL_TG_SFMC_RESULTS.posJumpAttackMaxM} м), {REAL_TG_SFMC_RESULTS.blindSuspectSec} с сліпої зони без попередження. Дрейф годинника ({REAL_TG_SFMC_RESULTS.clockDriftPpm} ppm) не змінювався — підміна позиції, не часу.
                   </p>
                 </div>
 
                 <div className="sm:border-l sm:border-[#A855F7]/15 sm:pl-8">
                   <div className="font-mono text-xs font-semibold uppercase text-[#10B981]">
-                    Зі SpoofWatch (OSNMA + CUSUM)
+                    Зі SpoofWatch (реальний прогін replay.py)
                   </div>
                   <div className="mt-2 font-mono text-4xl font-black text-[#10B981]">
-                    {activeRoc.detectSec}
+                    {REAL_TG_SFMC_RESULTS.timeToAlarmSec} с · {REAL_TG_SFMC_RESULTS.attackDistrustSec}/{REAL_TG_SFMC_RESULTS.attackDistrustSec}
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-[#9E95B3]">
-                    Точність {(activeRoc.tpr * 100).toFixed(1)}% · Хибні тривоги {activeRoc.farPerDay}.
+                    <strong className="text-[#F7F5FF]">{REAL_TG_SFMC_RESULTS.falseAlarmsClean} з {REAL_TG_SFMC_RESULTS.cleanSec} с</strong> хибних тривог на чистій ділянці · {REAL_TG_SFMC_RESULTS.blindSuspectSec} с сліпої зони позначено <code className="text-[#F59E0B]">suspect (no_data)</code> · OSNMA: <code className="text-[#9E95B3]">no data</code>.
                   </p>
                 </div>
               </div>
@@ -480,10 +625,10 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                     </div>
                     <div>
                       <div className="text-sm font-bold text-[#F7F5FF]">
-                        Інтерактивна ROC-крива
+                        Модельна ROC-чутливість (симуляція)
                       </div>
                       <div className="font-mono text-xs text-[#9E95B3]">
-                        FPR {activeRoc.fpr.toFixed(3)} · TPR {(activeRoc.tpr * 100).toFixed(1)}%
+                        1 запис (347 с) — демо · Модель: FPR {activeRoc.fpr.toFixed(3)} · TPR {(activeRoc.tpr * 100).toFixed(1)}%
                       </div>
                     </div>
                   </div>
@@ -504,10 +649,10 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                     </div>
                     <div>
                       <div className="text-sm font-bold text-[#F7F5FF]">
-                        Матриця помилок &amp; Девіація Аллана
+                        Статистика TG_SFMC &amp; Девіація Аллана
                       </div>
                       <div className="font-mono text-xs text-[#9E95B3]">
-                        1 480 епох FGI · σ_y = 1.42 × 10⁻⁹
+                        pos_jump 67.0 м · C/N₀ std 5.54 → 3.55 dB-Hz
                       </div>
                     </div>
                   </div>

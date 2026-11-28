@@ -1,4 +1,4 @@
-export type WorkspacePageId = 'telemetry' | 'osnma' | 'analytics' | 'soc';
+export type WorkspacePageId = 'general' | 'telemetry' | 'osnma' | 'analytics' | 'soc';
 
 export type SiteStatus = 'trusted' | 'suspicious' | 'untrusted';
 
@@ -37,6 +37,8 @@ export interface SiteTelemetry {
   osnma_authenticated?: boolean;
   hardware_holdover_active?: boolean;
   is_live_sensor?: boolean;
+  checks_used?: string[];
+  holdover_measured?: boolean;
   reasons: DetectionReason[];
   n95_minutes: number;
   n95_uncertainty_minutes: number;
@@ -59,7 +61,7 @@ export interface SpoofEvent {
   attack_probability: number;
   n95_minutes: number;
   n95_uncertainty_minutes?: number;
-  osnma_status?: 'OK' | 'FAIL' | 'DEGRADED';
+  osnma_status?: 'OK' | 'FAIL' | 'DEGRADED' | 'NO_DATA';
   siem_forwarded?: boolean;
 }
 
@@ -84,6 +86,7 @@ export interface ScenarioDefinition {
   description: string;
   targetRegion: string;
   primarySiteId: string;
+  isRealReplay?: boolean;
 }
 
 export interface GalileoSvStatus {

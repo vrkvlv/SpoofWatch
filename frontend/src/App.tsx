@@ -14,6 +14,7 @@ import {
   buildScenarioStage2,
 } from '@/data/scenarios';
 import {
+  checkBackendHealth,
   fetchInitialMockData,
   fetchLiveEvents,
   fetchLiveSites,
@@ -29,10 +30,11 @@ import { TopPagesBar } from '@/components/TopPagesBar';
 import { CenterWorkspaceStage } from '@/components/CenterWorkspaceStage';
 import { MapSlideRail } from '@/components/MapSlideRail';
 import { ThreatMap } from '@/components/ThreatMap';
+import AeroShards from '@/components/ui/AeroShards';
 
 export function App() {
   const [lang, setLang] = useState<UiLang>('uk');
-  const [activePage, setActivePage] = useState<WorkspacePageId>('telemetry');
+  const [activePage, setActivePage] = useState<WorkspacePageId>('general');
   const [isMapOpen, setIsMapOpen] = useState<boolean>(false);
 
   const [sites, setSites] = useState<SiteTelemetry[]>([]);
@@ -67,7 +69,7 @@ export function App() {
     timersRef.current = [];
   };
 
-  // Load Initial Mock Data directly into the main workspace (no splash screen)
+  // Load baseline site metadata and auto-switch to LIVE API if backend is reachable
   useEffect(() => {
     fetchInitialMockData()
       .then(({ sites: initialSites, events: initialEvents }) => {
@@ -76,7 +78,14 @@ export function App() {
         setEvents(initialEvents);
         setBaselineEvents(initialEvents);
       })
-      .catch((err) => console.error('Failed to load initial mock JSON:', err));
+      .catch((err) => console.error('Failed to load initial baseline JSON:', err));
+
+    checkBackendHealth(apiBaseUrl).then((healthy) => {
+      if (healthy) {
+        setUseMock(false);
+      }
+    });
+
     return () => clearReplayTimers();
   }, []);
 
@@ -92,11 +101,21 @@ export function App() {
       try {
         const [liveSites, liveEvents] = await Promise.all([
           fetchLiveSites(apiBaseUrl),
-          fetchLiveEvents(20, apiBaseUrl),
+          fetchLiveEvents(apiBaseUrl),
         ]);
         if (cancelled) return;
-        setSites(liveSites);
-        setEvents(liveEvents);
+        if (liveSites.length > 0) {
+          setSites((prev) => {
+            const byId = new Map(prev.map((s) => [s.id, s]));
+            for (const ls of liveSites) {
+              byId.set(ls.id, ls);
+            }
+            return Array.from(byId.values());
+          });
+        }
+        if (liveEvents.length > 0) {
+          setEvents(liveEvents);
+        }
         setBackendOfflineBanner(null);
 
         const untrusted = liveSites.filter((s) => s.status === 'untrusted');
@@ -148,11 +167,27 @@ export function App() {
       if (!useMock) {
         try {
           await triggerBackendScenario(scenarioId, apiBaseUrl);
+          const [liveSites, liveEvents] = await Promise.all([
+            fetchLiveSites(apiBaseUrl),
+            fetchLiveEvents(apiBaseUrl),
+          ]);
+          if (liveSites.length > 0) {
+            setSites((prev) => {
+              const byId = new Map(prev.map((s) => [s.id, s]));
+              for (const ls of liveSites) {
+                byId.set(ls.id, ls);
+              }
+              return Array.from(byId.values());
+            });
+          }
+          if (liveEvents.length > 0) {
+            setEvents(liveEvents);
+          }
           setIsRunningScenario(false);
           return;
         } catch {
           setBackendOfflineBanner(
-            `POST /scenarios/run unreachable — executing local FGI replay`
+            `POST /measurements unreachable — executing local FGI replay`
           );
         }
       }
@@ -273,7 +308,7 @@ export function App() {
   }, []);
 
   return (
-    <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#06050A] text-[#F7F5FF]">
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-black text-[#F7F5FF]">
       {/* Optional Offline Backend Toast */}
       {backendOfflineBanner && (
         <div className="lux-panel-glass fixed left-1/2 top-4 z-[2200] flex -translate-x-1/2 items-center gap-2.5 rounded-full border-[#F59E0B]/40 px-4 py-1.5 text-xs">
@@ -308,34 +343,9 @@ export function App() {
         {/* ===================== SLIDE 1: MAIN PAGE WORKSPACE ===================== */}
         <section
           aria-label="Main workspace"
-          className="flex h-full w-screen shrink-0 gap-3 p-3 sm:gap-3.5 sm:p-4"
+          className="relative z-10 flex h-full w-screen shrink-0 gap-3 p-3 sm:gap-3.5 sm:p-4"
         >
-          {/* Left Context Column — aligned flush with Center Stage below TopPagesBar */}
-          <div className="hidden h-full w-[295px] shrink-0 pt-[56px] md:block xl:w-[330px]">
-            <LeftPageSidebar
-              activePage={activePage}
-              sites={sites}
-              selectedSite={selectedSite}
-              onSelectSite={setSelectedSiteId}
-              sectorFilter={sectorFilter}
-              onChangeSectorFilter={setSectorFilter}
-              scenarios={SCENARIOS}
-              onRunScenario={handleRunScenario}
-              rocProfile={rocProfile}
-              onChangeRocProfile={setRocProfile}
-              events={events}
-              socSeverityFilter={socSeverityFilter}
-              onChangeSocSeverityFilter={setSocSeverityFilter}
-              useMock={useMock}
-              onToggleMock={() => setUseMock((prev) => !prev)}
-              apiBaseUrl={apiBaseUrl}
-              onChangeApiBaseUrl={setApiBaseUrl}
-              onOpenMap={() => setIsMapOpen(true)}
-              lang={lang}
-            />
-          </div>
-
-          {/* Center Column: Top GooeyNav Pages Bar + Main Stage */}
+          {/* Stable Full-Width Column: Top GooeyNav Bar + [Left Sidebar | Main Stage] */}
           <div className="flex min-w-0 flex-1 flex-col gap-3 sm:gap-3.5">
             <TopPagesBar
               activePage={activePage}
@@ -352,20 +362,50 @@ export function App() {
               onToggleLang={() => setLang((prev) => (prev === 'uk' ? 'en' : 'uk'))}
             />
 
-            <main className="min-h-0 flex-1">
-              <CenterWorkspaceStage
-                activePage={activePage}
-                sites={sites}
-                selectedSite={selectedSite}
-                onSelectSite={setSelectedSiteId}
-                events={events}
-                socSeverityFilter={socSeverityFilter}
-                rocProfile={rocProfile}
-                onChangeRocProfile={setRocProfile}
-                onOpenMapForSite={handleOpenMapForSite}
-                lang={lang}
-              />
-            </main>
+            <div className="flex min-h-0 flex-1 gap-3 sm:gap-3.5">
+              {/* Left Context Column — hidden on General hub page */}
+              {activePage !== 'general' && (
+                <div className="hidden h-full w-[295px] shrink-0 md:block xl:w-[330px]">
+                  <LeftPageSidebar
+                    activePage={activePage}
+                    sites={sites}
+                    selectedSite={selectedSite}
+                    onSelectSite={setSelectedSiteId}
+                    sectorFilter={sectorFilter}
+                    onChangeSectorFilter={setSectorFilter}
+                    scenarios={SCENARIOS}
+                    onRunScenario={handleRunScenario}
+                    rocProfile={rocProfile}
+                    onChangeRocProfile={setRocProfile}
+                    events={events}
+                    socSeverityFilter={socSeverityFilter}
+                    onChangeSocSeverityFilter={setSocSeverityFilter}
+                    useMock={useMock}
+                    onToggleMock={() => setUseMock((prev) => !prev)}
+                    apiBaseUrl={apiBaseUrl}
+                    onChangeApiBaseUrl={setApiBaseUrl}
+                    onOpenMap={() => setIsMapOpen(true)}
+                    lang={lang}
+                  />
+                </div>
+              )}
+
+              <main className="min-h-0 min-w-0 flex-1">
+                <CenterWorkspaceStage
+                  activePage={activePage}
+                  onSelectPage={setActivePage}
+                  sites={sites}
+                  selectedSite={selectedSite}
+                  onSelectSite={setSelectedSiteId}
+                  events={events}
+                  socSeverityFilter={socSeverityFilter}
+                  rocProfile={rocProfile}
+                  onChangeRocProfile={setRocProfile}
+                  onOpenMapForSite={handleOpenMapForSite}
+                  lang={lang}
+                />
+              </main>
+            </div>
           </div>
 
           {/* Right Vertical Edge Rail: Slide to Threat Map */}

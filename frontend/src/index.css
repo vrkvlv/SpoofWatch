@@ -67,7 +67,7 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  background-color: #06050A;
+  background-color: #000000;
   color: #F7F5FF;
   font-family: var(--font-sans);
   overflow: hidden;
@@ -108,13 +108,9 @@ body,
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
 }
 
-/* Deep Obsidian Canvas with Subtle Violet Micro-Dot Grid & Top Amethyst Glow */
+/* Pure Black Canvas behind Center Workspace */
 .lux-dot-canvas {
-  background-color: #07050C;
-  background-image:
-    radial-gradient(680px circle at 50% -10%, rgba(139, 92, 246, 0.14), transparent 70%),
-    radial-gradient(rgba(192, 132, 252, 0.09) 1px, transparent 1px);
-  background-size: 100% 100%, 22px 22px;
+  background: #000000;
 }
 
 .writing-vertical {
