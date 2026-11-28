@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[2] / "math"))
 
 from detector import Detector, siem_alert
+from backend.siem.wazuh import send_to_wazuh
 
 DEFAULT_OSCILLATOR = "ocxo"
 DEFAULT_SECTOR = "energy"
@@ -57,10 +58,11 @@ def get_or_create_detector(site_id, osc, sector):
 
 
 def send_alert(site_id, verdict):
-    """Called by receive_measurement; sends non-trust alerts to SIEM."""
-    # TODO: connect real Wazuh webhook from backend/siem/
-    print(f"[SIEM] Alert for {site_id}: {verdict['verdict']} (p={verdict['p_attack']})")
-
+    """Called by receive_measurement; builds SIEM alert JSON and sends to Wazuh."""
+    alert_payload = siem_alert(site_id, verdict)
+    sent = send_to_wazuh(alert_payload)
+    print(f"[SIEM] Sent to Wazuh ({sent}): {alert_payload}")
+    
 
 # API routes
 @app.get("/health")

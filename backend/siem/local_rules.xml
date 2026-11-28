@@ -1,0 +1,22 @@
+<!-- SpoofWatch custom rules. IDs 100500-100599 reserved for SpoofWatch. -->
+<group name="spoofwatch,gnss,">
+
+  <rule id="100500" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="app">^spoofwatch$</field>
+    <description>SpoofWatch: GNSS timing event</description>
+  </rule>
+
+  <rule id="100501" level="8">
+    <if_sid>100500</if_sid>
+    <field name="verdict">^suspect$</field>
+    <description>SpoofWatch: GNSS timing SUSPECT at site $(site), p_attack=$(p_attack)</description>
+  </rule>
+
+  <rule id="100502" level="12">
+    <if_sid>100500</if_sid>
+    <field name="verdict">^distrust$</field>
+    <description>SpoofWatch: GNSS SPOOFING, DISTRUST at site $(site), p_attack=$(p_attack), holdover $(holdover_min) min</description>
+  </rule>
+
+</group>
