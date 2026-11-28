@@ -1,0 +1,167 @@
+"""Phone GNSS -> SpoofWatch server bridge. Uses only the Python standard library.
+
+An Android app (e.g. GPSd Forwarder) sends the phone's NMEA over UDP to this laptop.
+Once per fix (GGA) we build one measurement for the server:
+  cn0_std      spread of satellite SNR (dB-Hz) from GSV since the previous fix
+  pos_jump_m   distance from the reference point (average of the first REF_FIXES fixes)
+  time_error_s null: a phone has no PPS, its NMEA time jitters by tens of ms
+  osnma_ok     null: the phone does not report OSNMA
+
+Run:   python3 phone_bridge.py --server http://<backend>/measurements
+Test:  python3 phone_bridge.py --replay sample.nmea
+"""
+import argparse
+import json
+import math
+import socket
+import statistics
+import time
+import urllib.request
+
+UDP_PORT = 5005
+REF_FIXES = 60            # fixes averaged into the fixed reference point
+MIN_SATS_FOR_CN0 = 4      # fewer SNR values -> cn0_std = null
+HTTP_TIMEOUT_S = 0.5
+EARTH_RADIUS_M = 6371000.0
+
+
+def checksum_ok(line):
+    """True if the NMEA checksum matches. Called by: Bridge.feed. Calls: nothing."""
+    if not line.startswith("$") or "*" not in line:
+        return False
+    body, _, cs = line[1:].partition("*")
+    calc = 0
+    for ch in body:
+        calc ^= ord(ch)
+    try:
+        return int(cs[:2], 16) == calc
+    except ValueError:
+        return False
+
+
+def nmea_to_deg(value, hemi):
+    """ddmm.mmmm + N/S/E/W -> signed degrees, None if empty. Called by: Bridge._gga."""
+    if not value:
+        return None
+    x = float(value)
+    deg = int(x // 100)
+    d = deg + (x - deg * 100) / 60.0
+    return -d if hemi in ("S", "W") else d
+
+
+class Bridge:
+    """Turns an NMEA stream into one measurement dict per fix.
+    Created by: main. Calls: nothing outside this file."""
+
+    def __init__(self, site_id):
+        self.site_id = site_id
+        self.snr = []
+        self.ref_sum = [0.0, 0.0, 0]
+        self.ref = None
+        self.seq = 0
+
+    def feed(self, line):
+        """Handles one NMEA line; returns a measurement dict on GGA, else None.
+        Called by: main loop. Calls: _gga, _gsv."""
+        line = line.strip()
+        if not checksum_ok(line):
+            return None
+        fields = line[1:].split("*")[0].split(",")
+        kind = fields[0][2:]
+        if kind == "GSV":
+            self._gsv(fields)
+        elif kind == "GGA":
+            return self._gga(fields)
+        return None
+
+    def _gsv(self, f):
+        """Collects SNR from groups of 4 (PRN, elev, az, SNR) starting at field 4."""
+        for i in range(4, len(f) - 3, 4):
+            if f[i + 3]:
+                self.snr.append(float(f[i + 3]))
+
+    def _gga(self, f):
+        """Builds the measurement for this fix and resets the SNR buffer."""
+        self.seq += 1
+        fix = len(f) > 7 and f[6] not in ("", "0")
+        lat = nmea_to_deg(f[2], f[3]) if fix else None
+        lon = nmea_to_deg(f[4], f[5]) if fix else None
+
+        cn0_std = round(statistics.stdev(self.snr), 2) if len(self.snr) >= MIN_SATS_FOR_CN0 else None
+        n_snr = len(self.snr)
+        self.snr = []
+
+        pos_jump = None
+        if lat is not None:
+            if self.ref is None:
+                s = self.ref_sum
+                s[0] += lat; s[1] += lon; s[2] += 1
+                if s[2] == REF_FIXES:
+                    self.ref = (s[0] / s[2], s[1] / s[2])
+            else:
+                dlat = math.radians(lat - self.ref[0])
+                dlon = math.radians(lon - self.ref[1]) * math.cos(math.radians(self.ref[0]))
+                pos_jump = round(EARTH_RADIUS_M * math.hypot(dlat, dlon), 2)
+
+        return {"site_id": self.site_id, "seq": self.seq, "gnss_utc": f[1],
+                "time_error_s": None, "cn0_std": cn0_std, "pos_jump_m": pos_jump,
+                "osnma_ok": None, "fix": fix, "sats": n_snr}
+
+
+def post(url, meas):
+    """POSTs one measurement; returns True on 2xx. Called by: main. Calls: urllib."""
+    req = urllib.request.Request(url, data=json.dumps(meas).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_S) as r:
+            return 200 <= r.status < 300
+    except Exception:
+        return False
+
+
+def lines_from_udp(port):
+    """Yields NMEA lines from UDP datagrams (one datagram may hold several lines)."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("0.0.0.0", port))
+    print(f"listening for NMEA on UDP :{port}")
+    while True:
+        data, _ = sock.recvfrom(4096)
+        yield from data.decode("ascii", "ignore").splitlines()
+
+
+def lines_from_file(path, rate_hz):
+    """Yields NMEA lines from a recorded file, paced by GGA at rate_hz (0 = no pacing)."""
+    with open(path, encoding="ascii", errors="ignore") as fh:
+        for line in fh:
+            yield line
+            if rate_hz and line[3:6] == "GGA":
+                time.sleep(1 / rate_hz)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--server", help="backend URL for measurements; omit to print only")
+    ap.add_argument("--site", default="phone-window")
+    ap.add_argument("--port", type=int, default=UDP_PORT)
+    ap.add_argument("--replay", help="read NMEA from a file instead of UDP")
+    ap.add_argument("--rate", type=float, default=0, help="replay speed, fixes per second")
+    ap.add_argument("--save", help="also append every raw NMEA line to this file")
+    args = ap.parse_args()
+
+    bridge = Bridge(args.site)
+    source = lines_from_file(args.replay, args.rate) if args.replay else lines_from_udp(args.port)
+    raw = open(args.save, "a", encoding="ascii") if args.save else None
+    fails = 0
+    for line in source:
+        if raw:
+            raw.write(line.rstrip("\r\n") + "\n")
+        meas = bridge.feed(line)
+        if meas is None:
+            continue
+        if args.server and not post(args.server, meas):
+            fails += 1
+        print(json.dumps(meas) + (f"   [post fails: {fails}]" if fails else ""), flush=True)
+
+
+if __name__ == "__main__":
+    main()
