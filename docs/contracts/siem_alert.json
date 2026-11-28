@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "siem_alert",
+  "description": "One-line JSON the backend sends to Wazuh (syslog/UDP, backend/siem/wazuh.py) when verdict != trust. Built by math/detector.py siem_alert() plus app tag. Wazuh rules in backend/siem/local_rules.xml match on app and verdict. The substation mock-up accepts the same fields on POST /alert.",
+  "type": "object",
+  "required": ["app", "site", "verdict", "p_attack", "reasons", "holdover_min", "checks_used"],
+  "properties": {
+    "app":          { "const": "spoofwatch", "description": "tag for Wazuh rule 100500" },
+    "site":         { "type": "string", "description": "site_id from measurement.json" },
+    "verdict":      { "type": "string", "enum": ["suspect", "distrust"], "description": "never trust: trust is not sent. suspect -> rule 100501 (level 8), distrust -> rule 100502 (level 12)" },
+    "p_attack":     { "type": "number", "minimum": 0, "maximum": 1 },
+    "reasons":      { "type": "array", "items": { "type": "string", "enum": ["osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm", "no_data"] } },
+    "holdover_min": { "type": ["number", "null"], "description": "min, N95 holdover on the local clock; null if not yet known" },
+    "checks_used":  { "type": "array", "items": { "type": "string", "enum": ["osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm"] } }
+  },
+  "example": {
+    "app": "spoofwatch",
+    "site": "substation-kyiv-01",
+    "verdict": "distrust",
+    "p_attack": 0.98,
+    "reasons": ["position_jump", "cusum_alarm"],
+    "holdover_min": 10.2,
+    "checks_used": ["cn0_uniform", "position_jump", "cusum_alarm"]
+  }
+}

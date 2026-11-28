@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "verdict",
+  "description": "State of one site after the latest measurement. Backend returns it from POST /measurements (as 'site'), GET /sites (list) and GET /sites/{site_id}. Fields from z to checks_used come unchanged from math/detector.py Detector.step(). Missing value = null.",
+  "type": "object",
+  "required": ["site_id", "updated_at", "verdict", "p_attack", "reasons", "checks_used"],
+  "properties": {
+    "site_id":      { "type": "string", "description": "same as in measurement.json" },
+    "site_name":    { "type": "string", "description": "human-readable name for the map card" },
+    "sector":       { "type": "string", "enum": ["energy", "telecom", "port"] },
+    "lat":          { "type": ["number", "null"], "description": "deg, for the map" },
+    "lon":          { "type": ["number", "null"], "description": "deg, for the map" },
+    "updated_at":   { "type": "string", "description": "ISO 8601 UTC, server time of the last measurement" },
+    "time_error_s": { "type": ["number", "null"], "description": "s, last time_error received (echo of measurement.time_error)" },
+    "osnma_ok":     { "type": ["integer", "null"], "enum": [0, 1, null], "description": "echo of measurement.osnma_ok" },
+    "z":            { "type": ["number", "null"], "description": "clock surprise in sigmas (Kalman residual); null when there is no time measurement" },
+    "p_attack":     { "type": "number", "minimum": 0, "maximum": 1, "description": "probability of attack from the checks that had data" },
+    "verdict":      { "type": "string", "enum": ["trust", "suspect", "distrust"], "description": "trust: p < 0.30; suspect: 0.30-0.90 or no data at all; distrust: p >= 0.90" },
+    "reasons":      { "type": "array", "items": { "type": "string", "enum": ["osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm", "no_data"] }, "description": "checks that fired this second" },
+    "holdover_min": { "type": ["number", "null"], "description": "min, N95 holdover on the local clock; only when verdict = distrust and after 60 s of trusted time, else null" },
+    "checks_used":  { "type": "array", "items": { "type": "string", "enum": ["osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm"] }, "description": "checks that had data this second. UI: a check NOT in this list is 'no data', never 'passed'" }
+  },
+  "example": {
+    "site_id": "substation-kyiv-01",
+    "site_name": "Substation Kyiv-01",
+    "sector": "energy",
+    "lat": 60.18226,
+    "lon": 24.82844,
+    "updated_at": "2026-11-29T10:15:02+00:00",
+    "time_error_s": 8.0374e-3,
+    "osnma_ok": null,
+    "z": 4.71,
+    "p_attack": 0.98,
+    "verdict": "distrust",
+    "reasons": ["position_jump", "cusum_alarm"],
+    "holdover_min": 10.2,
+    "checks_used": ["cn0_uniform", "position_jump", "cusum_alarm"]
+  }
+}
