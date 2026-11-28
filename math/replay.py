@@ -77,7 +77,7 @@ def calibrate(path, clean_until):
     print(f"position scatter:   median {np.median(pos):.1f} m, max {pos.max():.1f} m "
           f"(Detector default threshold: 10 m)")
 
-    q1, q2 = fit_clock(path)
+    q1, q2 = fit_clock(path, clean_until)
     print(f"clock noise fitted: q1 = {q1:.3e}, q2 = {q2:.3e} "
           f"(catalogue tcxo: 1e-18, 3e-21)")
     print()
@@ -88,17 +88,21 @@ def calibrate(path, clean_until):
     print("substation oscillator. Use it for detection metrics, not as a substation N95.")
 
 
-def fit_clock(path):
-    """Allan deviation of the receiver clock over the longest unbroken stretch, fitted to
-    the two clock-noise numbers the model uses. The ramp continues undisturbed through this
-    run, so the whole stretch is usable even where the position is being spoofed.
+def fit_clock(path, clean_until):
+    """Allan deviation of the receiver clock, fitted to the two numbers the model uses.
+    Only seconds before clean_until are used. An earlier version took the longest unbroken
+    stretch instead, which on the FGI run is seconds 128-346 - entirely inside the attack.
+    The drift happens to be the same there (-1535 vs -1536 ns/s), but the noise is not:
+    q1 comes out 3x larger, so the filter was being tuned on the thing it has to detect.
     Called by: calibrate. Calls: spoofmath."""
     data = np.genfromtxt(path, delimiter=",", names=True)
     seconds = data["second"].astype(int)
+    clean = seconds < clean_until
+    seconds, te = seconds[clean], data["time_error_s"][clean]
     breaks = np.where(np.diff(seconds) != 1)[0]
     bounds = np.concatenate([[0], breaks + 1, [len(seconds)]])
     i, j = max(zip(bounds[:-1], bounds[1:]), key=lambda b: b[1] - b[0])
-    y = np.diff(data["time_error_s"][i:j])
+    y = np.diff(te[i:j])
     taus = np.array([t for t in ADEV_TAUS if t * 2 <= len(y)])
     return fit_q1_q2(taus, allan_deviation(y, taus))
 
