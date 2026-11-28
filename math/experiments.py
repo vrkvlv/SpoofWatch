@@ -3,7 +3,7 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from spoofmath import *
+from spoofmath import *          # noqa: F403 - this is a scratch-pad script
 
 rng = np.random.default_rng(1)
 
@@ -37,22 +37,36 @@ for osc in OSCILLATORS:
     _, P, _ = train(osc, true_clock(osc, 3600))
     for sector, tol in TOLERANCE.items():
         n = holdover_n95(P.copy(), F, Q, tol)
-        print(f"{osc:9s} {sector:8s} N95 = {n/60:8.1f} min")
+        if n >= HOLDOVER_MAX_S:      # the search stopped at its ceiling: report a bound
+            print(f"{osc:9s} {sector:8s} N95 >= {n/86400:.0f} days (search ceiling, not measured)")
+        else:
+            print(f"{osc:9s} {sector:8s} N95 = {n/60:8.1f} min")
 
 # 2. Validation: is N95 honest? Count runs where real error > tolerance at N95
 print("\n== Validation of N95 (ocxo, energy) ==")
+# The simulated horizon has to outlast N95, otherwise a run proves nothing. Runs that would
+# need a longer horizon are skipped and counted, never clamped to the last available sample.
+# This is also why rubidium cannot be validated here: its N95 is days, not hours.
 osc, tol = "ocxo", TOLERANCE["energy"]
 F, Q = clock_model(osc)
-fails, runs = 0, 200
+TRAIN_S, HORIZON_S, runs = 3600, 6 * 3600, 100
+fails = valid = skipped = 0
 for _ in range(runs):
-    total = 3600 + 4 * 3600
-    xt = true_clock(osc, total)
-    est, P, _ = train(osc, xt[:3600])
+    xt = true_clock(osc, HORIZON_S)
+    est, P, _ = train(osc, xt[:TRAIN_S])
     n = holdover_n95(P.copy(), F, Q, tol)
+    if TRAIN_S - 1 + n >= HORIZON_S:
+        skipped += 1
+        continue
     predicted = est[0] + est[1] * n
-    real = xt[min(3599 + n, total - 1)]
-    fails += abs(real - predicted) > tol
-print(f"runs where error > tolerance at N95: {fails}/{runs} = {fails/runs:.1%} (target about 5%)")
+    fails += abs(xt[TRAIN_S - 1 + n] - predicted) > tol
+    valid += 1
+rate = fails / valid
+ci = 1.96 * np.sqrt(rate * (1 - rate) / valid)        # every number gets an error bar
+print(f"error exceeded tolerance at N95 in {fails}/{valid} runs = "
+      f"{rate:.1%} +/- {ci:.1%} (target 5%)")
+print(f"runs skipped because N95 outlasted the {HORIZON_S/3600:.0f} h horizon: {skipped}")
+print("below target = N95 is conservative, it errs toward safety")
 
 # 3. Holdover cone picture
 F, Q = clock_model("ocxo")
@@ -75,6 +89,8 @@ plt.legend(); plt.tight_layout(); plt.savefig("holdover_cone.png", dpi=130)
 
 # 4. CUSUM detection of a slow time-pull attack (OCXO, attack starts at 30 min)
 print("\n== CUSUM vs simple threshold, slow attack ==")
+# h = 8 below is illustrative, to compare the two methods on equal footing. The threshold
+# we would actually ship is calibrated in 5.2 by false alarms per day.
 osc = "ocxo"; T = 3600; t0 = 1800
 for rate_ns in [1, 3, 10, 50]:
     delays_c, delays_s = [], []
@@ -95,39 +111,118 @@ for rate_ns in [1, 3, 10, 50]:
           f"{np.nanmedian(delays_s) if not np.all(np.isnan(delays_s)) else float('nan'):6.0f} s, "
           f"detected {np.mean(~np.isnan(delays_s)):.0%}")
 
-# 5. ROC for CUSUM: false alarms per hour (clean) vs detection within 2 min (0.1 ns/s pull)
-print("\n== ROC (CUSUM threshold h) ==")
-H = [4, 6, 8, 10, 15, 20, 30, 40]
-clean_z = [train(osc, true_clock(osc, T))[2] for _ in range(40)]
-att_z = []
-for _ in range(40):
-    xt = true_clock(osc, T); spoof = np.zeros(T); spoof[t0:] = np.arange(T - t0) * 0.1e-9
-    att_z.append(train(osc, xt, spoof)[2])
-fa, pd = [], []
+# 5. Operating point: how many false alarms a day, and the smallest attack we still catch.
+# The old version of this section asked whether a 0.1 ns/s pull is caught within 2 min.
+# That pull accumulates 12 ns in 120 s against 20 ns of GNSS measurement noise (R_GNSS),
+# so it sits below the noise floor by construction and the answer could only be "no".
+# What an operator actually needs is the pair: false alarms per day, and minimum
+# detectable pull rate at that setting.
+
+print()
+print("== 5.1 are the clock surprises well behaved on clean data? ==")
+# A correctly specified Kalman filter produces white, unit-variance innovations. Checking
+# this is what lets 5.2 measure long-run false alarms on plain N(0,1) draws instead of
+# simulating weeks of the full filter.
+zs_clean = np.concatenate([train(osc, true_clock(osc, 3600))[2][600:] for _ in range(10)])
+lag1 = np.corrcoef(zs_clean[:-1], zs_clean[1:])[0, 1]
+print(f"z over {len(zs_clean)} clean seconds: mean {zs_clean.mean():+.3f}, "
+      f"std {zs_clean.std():.3f} (expect 1.0), lag-1 autocorrelation {lag1:+.3f} (expect 0)")
+
+print()
+print("== 5.2 false alarms per day vs CUSUM threshold h (clean data) ==")
+CLEAN_S = 1_000_000          # about 11.6 days of clean seconds
+H = [6, 8, 10, 12, 14, 16]
+z_long = rng.standard_normal(CLEAN_S)
+fa_day = {}
 for h in H:
+    su = sd = 0.0
     alarms = 0
-    for zs in clean_z:
+    for v in z_long:
+        su, sd = cusum_update(su, sd, v)
+        if max(su, sd) > h:
+            alarms += 1
+            su = sd = 0.0
+    days = CLEAN_S / 86400
+    rate = alarms / days
+    err = np.sqrt(alarms) / days if alarms else 3.0 / days   # 0 events -> Poisson 95% bound
+    fa_day[h] = rate
+    shown = f"{rate:.2f} +/- {err:.2f}" if alarms else f"< {err:.2f} (0 alarms seen)"
+    print(f"h = {h:2d}: {alarms:4d} false alarms in {days:.1f} days -> {shown} per day")
+
+H_OP = min(h for h in H if fa_day[h] <= 1.0)
+print(f"operating point: h = {H_OP} (first threshold at or below 1 false alarm per day)")
+
+print()
+print("== 5.3 smallest pull rate caught within 2 min at h = {} ==".format(H_OP))
+T, t0, WINDOW, RUNS = 1800, 900, 120, 50
+RATES = [0.1, 0.3, 1.0, 3.0, 10.0, 30.0]
+
+
+def detect_fraction(h, rate_ns, runs=RUNS):
+    """Share of runs where CUSUM alarms within WINDOW seconds of the attack start.
+    Called by: sections 5.3 and 5.4. Calls: true_clock, train, cusum_update."""
+    hits, delays = 0, []
+    for _ in range(runs):
+        spoof = np.zeros(T)
+        spoof[t0:] = np.arange(T - t0) * rate_ns * 1e-9
+        _, _, zs = train(osc, true_clock(osc, T), spoof)
         su = sd = 0.0
-        for z in zs:
-            su, sd = cusum_update(su, sd, z)
-            if max(su, sd) > h: alarms += 1; su = sd = 0.0
-    det = 0
-    for zs in att_z:
-        su = sd = 0.0; hit = False
-        for i, z in enumerate(zs):
-            su, sd = cusum_update(su, sd, z)
+        for i, v in enumerate(zs):
+            t = i + 1
+            su, sd = cusum_update(su, sd, v)
             if max(su, sd) > h:
-                if t0 <= i + 1 <= t0 + 120: hit = True; break
-                su = sd = 0.0
-        det += hit
-    fa.append(alarms / len(clean_z)); pd.append(det / len(att_z))
-    print(f"h={h:3d}: false alarms/hour {fa[-1]:.2f}, detected within 2 min {pd[-1]:.0%}")
-plt.figure(figsize=(6, 4))
-plt.plot(fa, pd, "o-")
-for h, a, b in zip(H, fa, pd): plt.annotate(f"h={h}", (a, b), textcoords="offset points", xytext=(5, -10))
-plt.xlabel("false alarms per hour (clean data)"); plt.ylabel("attacks detected within 2 min")
-plt.title("ROC: CUSUM on clock surprises (very slow 0.1 ns/s pull)")
-plt.grid(alpha=.3); plt.tight_layout(); plt.savefig("roc_cusum.png", dpi=130)
+                if t0 <= t <= t0 + WINDOW:
+                    hits += 1
+                    delays.append(t - t0)
+                    break
+                su = sd = 0.0        # false alarm before the attack: keep watching
+    return hits / runs, (np.median(delays) if delays else float("nan"))
+
+
+det_by_rate = {}
+for rate_ns in RATES:
+    frac, med = detect_fraction(H_OP, rate_ns)
+    det_by_rate[rate_ns] = frac
+    print(f"pull {rate_ns:5.1f} ns/s: detected within {WINDOW} s in {frac:5.0%} of runs, "
+          f"median delay {med:6.1f} s")
+catchable = [r for r in RATES if det_by_rate[r] >= 0.90]
+if catchable:
+    print(f"minimum detectable pull at h = {H_OP}: {min(catchable)} ns/s "
+          f"(>= 90% within {WINDOW} s, at most 1 false alarm per day)")
+else:
+    print(f"no tested pull rate reaches 90% within {WINDOW} s at h = {H_OP}")
+
+print()
+# 3 ns/s is caught at every threshold, so that ROC would be a flat line at 100%.
+# The trade-off lives just below the sensitivity limit found in 5.3.
+ROC_RATE = 0.2
+print(f"== 5.4 ROC: false alarms per day vs detection, pull {ROC_RATE} ns/s ==")
+roc_fa, roc_pd = [], []
+for h in H:
+    frac, _ = detect_fraction(h, ROC_RATE)
+    roc_fa.append(fa_day[h])
+    roc_pd.append(frac)
+    print(f"h = {h:2d}: {fa_day[h]:6.2f} false alarms/day, detected {frac:5.0%}")
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4))
+ax1.plot(roc_fa, roc_pd, "o-")
+for h, a, b in zip(H, roc_fa, roc_pd):
+    ax1.annotate(f"h={h}", (a, b), textcoords="offset points", xytext=(6, -10))
+ax1.axvline(1.0, color="r", ls="--", label="1 false alarm per day")
+ax1.set_xscale("symlog", linthresh=0.1)
+ax1.set_xlabel("false alarms per day (clean data)")
+ax1.set_ylabel(f"attacks detected within {WINDOW} s")
+ax1.set_title(f"ROC, time pull {ROC_RATE} ns/s")
+ax1.legend(); ax1.grid(alpha=.3)
+
+ax2.plot(RATES, [det_by_rate[r] for r in RATES], "o-")
+ax2.axhline(0.90, color="r", ls="--", label="90% detection")
+ax2.set_xscale("log")
+ax2.set_xlabel("time pull rate, ns/s")
+ax2.set_ylabel(f"detected within {WINDOW} s")
+ax2.set_title(f"Sensitivity at h = {H_OP} (<= 1 false alarm/day)")
+ax2.legend(); ax2.grid(alpha=.3, which="both")
+plt.tight_layout(); plt.savefig("roc_cusum.png", dpi=130)
 
 # 6. Fusion example
 print("\n== Attack probability ==")

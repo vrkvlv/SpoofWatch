@@ -33,7 +33,17 @@ def kalman_step(x, P, measured, F, Q, R=R_GNSS):
     return x_new, P_new, z
 
 
-def holdover_n95(P, F, Q, tolerance, max_seconds=7 * 24 * 3600):
+def kalman_predict(x, P, F, Q):
+    """One second with no usable GNSS time measurement: propagate only, no correction.
+    Called by: Detector.step when time_error is None (a phone sensor has no PPS).
+    Calls: only numpy."""
+    return F @ x, F @ P @ F.T + Q
+
+
+HOLDOVER_MAX_S = 7 * 24 * 3600   # ceiling of the search; a returned value equal to it is censored
+
+
+def holdover_n95(P, F, Q, tolerance, max_seconds=HOLDOVER_MAX_S):
     """Seconds until the 95% bound of the time error reaches the tolerance (no GNSS updates)."""
     for t in range(1, max_seconds):
         P = F @ P @ F.T + Q
@@ -59,9 +69,15 @@ CHECKS = {
 
 
 def attack_probability(fired, prior=0.01):
-    """Combines checks with log-likelihood ratios. fired = dict name -> True/False."""
+    """Combines checks with log-likelihood ratios.
+    fired = dict name -> True (fired) / False (did not fire) / None (sensor cannot measure it).
+    A None check is skipped entirely: missing data is not evidence that nothing is wrong.
+    Counting it as "did not fire" would push the probability down for every second the
+    phone sensor runs, and the site would stay green for the wrong reason."""
     log_odds = np.log(prior / (1 - prior))
     for name, is_fired in fired.items():
+        if is_fired is None:
+            continue
         p_att, p_clean = CHECKS[name]
         if is_fired:
             log_odds += np.log(p_att / p_clean)
