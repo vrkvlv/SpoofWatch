@@ -1,0 +1,94 @@
+"""SpoofWatch math module (prototype). Units: time in seconds."""
+import numpy as np
+
+# Noise of each oscillator class: q1 = white frequency noise, q2 = random walk of frequency
+OSCILLATORS = {
+    "tcxo":     {"q1": 1e-18, "q2": 3e-21},
+    "ocxo":     {"q1": 1e-22, "q2": 3e-25},
+    "rubidium": {"q1": 1e-22, "q2": 3e-30},
+}
+TOLERANCE = {"energy": 1e-6, "telecom": 1.5e-6}
+R_GNSS = (20e-9) ** 2  # GNSS time measurement noise: 20 ns
+
+
+def clock_model(osc, dt=1.0):
+    """Matrices of the clock model: state = [time error x, frequency error y]."""
+    q1, q2 = OSCILLATORS[osc]["q1"], OSCILLATORS[osc]["q2"]
+    F = np.array([[1.0, dt], [0.0, 1.0]])
+    Q = np.array([[q1 * dt + q2 * dt**3 / 3, q2 * dt**2 / 2],
+                  [q2 * dt**2 / 2,           q2 * dt]])
+    return F, Q
+
+
+def kalman_step(x, P, measured, F, Q, R=R_GNSS):
+    """One second of the Kalman filter. Returns new state, covariance and z-score of the surprise."""
+    x_pred = F @ x
+    P_pred = F @ P @ F.T + Q
+    innovation = measured - x_pred[0]
+    S = P_pred[0, 0] + R
+    z = innovation / np.sqrt(S)
+    K = P_pred[:, 0] / S
+    x_new = x_pred + K * innovation
+    P_new = P_pred - np.outer(K, P_pred[0, :])
+    return x_new, P_new, z
+
+
+def holdover_n95(P, F, Q, tolerance, max_seconds=7 * 24 * 3600):
+    """Seconds until the 95% bound of the time error reaches the tolerance (no GNSS updates)."""
+    for t in range(1, max_seconds):
+        P = F @ P @ F.T + Q
+        if 1.96 * np.sqrt(P[0, 0]) >= tolerance:
+            return t
+    return max_seconds
+
+
+def cusum_update(s_up, s_down, z, k=0.5):
+    """Two-sided CUSUM: collects small steady shifts of z in both directions."""
+    s_up = max(0.0, s_up + z - k)
+    s_down = max(0.0, s_down - z - k)
+    return s_up, s_down
+
+
+# Each check: (P(check fired | attack), P(check fired | no attack))
+CHECKS = {
+    "osnma_fail":    (0.90, 0.01),
+    "cn0_uniform":   (0.80, 0.05),
+    "position_jump": (0.60, 0.01),
+    "cusum_alarm":   (0.95, 0.002),
+}
+
+
+def attack_probability(fired, prior=0.01):
+    """Combines checks with log-likelihood ratios. fired = dict name -> True/False."""
+    log_odds = np.log(prior / (1 - prior))
+    for name, is_fired in fired.items():
+        p_att, p_clean = CHECKS[name]
+        if is_fired:
+            log_odds += np.log(p_att / p_clean)
+        else:
+            log_odds += np.log((1 - p_att) / (1 - p_clean))
+    return 1 / (1 + np.exp(-log_odds))
+
+
+# ---- Task 1: clock quality from the robotics log (Allan deviation) ----
+
+def allan_deviation(y, taus):
+    """Allan deviation of a frequency series y for each averaging time tau.
+    Called by: your analysis script, after the robotics log is parsed.
+    Calls: only numpy."""
+    out = []
+    for tau in taus:
+        n = len(y) // tau
+        means = y[:n * tau].reshape(n, tau).mean(axis=1)
+        out.append(np.sqrt(0.5 * np.mean(np.diff(means) ** 2)))
+    return np.array(out)
+
+
+def fit_q1_q2(taus, adev):
+    """Fit the two clock-noise numbers q1, q2 from the Allan deviation curve.
+    Model: adev(tau)^2 = q1/tau + q2*tau/3.
+    Called by: your analysis script, right after allan_deviation.
+    Calls: numpy least squares. Result goes into OSCILLATORS for clock_model."""
+    A = np.column_stack([1 / taus, taus / 3])
+    q1, q2 = np.linalg.lstsq(A, adev ** 2, rcond=None)[0]
+    return max(q1, 0.0), max(q2, 0.0)
