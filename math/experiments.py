@@ -210,6 +210,7 @@ for h, a, b in zip(H, roc_fa, roc_pd):
     ax1.annotate(f"h={h}", (a, b), textcoords="offset points", xytext=(6, -10))
 ax1.axvline(1.0, color="r", ls="--", label="1 false alarm per day")
 ax1.set_xscale("symlog", linthresh=0.1)
+ax1.set_xlim(left=0)              # a negative number of false alarms is not a thing
 ax1.set_xlabel("false alarms per day (clean data)")
 ax1.set_ylabel(f"attacks detected within {WINDOW} s")
 ax1.set_title(f"ROC, time pull {ROC_RATE} ns/s")
