@@ -9,8 +9,9 @@
 | `gnss/` | прошивка під GNSS-модуль з PPS + DS3231 (мікросекундний час) | на потім, потребує модулів |
 
 ```
-телефон ──NMEA/UDP──► phone_bridge.py (ноут) ──JSON──► backend B ──verdict──► ESP32-S3 /alert
-                                                                   └──────► Wazuh
+телефон ──NMEA/UDP──► phone_bridge.py (ноут) ──POST /measurements──► backend B ──► Wazuh
+                                                                         ▲
+                                     ESP32-S3 ──GET /sites/<SITE_ID> щосекунди┘
 ```
 
 ## Що живий сенсор показує, а що ні
@@ -19,6 +20,11 @@
 **Мікросекундної перевірки часу на живому сенсорі нема**: у телефона нема виходу PPS, а час
 у NMEA гуляє на десятки мілісекунд. Тому `time_error_s` і `osnma_ok` завжди `null`.
 Перевірка часу, N₉₅ і OSNMA показуються на записах FGI. Так і кажемо журі.
+
+⚠️ **Зараз бекенд відхиляє виміри телефона (HTTP 422):** у `MeasurementIn` поля
+`time_error`, `pos_jump`, `osnma_ok` обов'язкові числа, а `Detector.step()` падає на `None`.
+Це задачі A (режим «виміру нема» в детекторі, `math/TODO.md` п. 2) і B (зробити ці поля
+`Optional`). Підставляти нулі в мосту не можна: сенсор світився б зеленим з хибної причини.
 
 ## Мережа
 
@@ -36,16 +42,19 @@
    ```bash
    cd sensor/phone_bridge
    python3 phone_bridge.py --save phone.nmea                                 # спершу просто подивитись
-   python3 phone_bridge.py --server http://<адреса B>/measurements --save phone.nmea
+   python3 phone_bridge.py --server http://<адреса B>:8000/measurements --save phone.nmea
    ```
-   Раз на секунду друкує JSON. Перші 60 фіксів `pos_jump_m = null`: усереднюється опорна точка.
+   Раз на секунду друкує JSON. Перші 60 фіксів `pos_jump = null`: усереднюється опорна точка.
+   Якщо сервер відмовив, поруч друкується причина, наприклад `HTTP 422: ... time_error ...`.
 3. `--save` пише сирий NMEA. Записом можна відтворити демо без телефона:
    `python3 phone_bridge.py --replay phone.nmea --rate 1 --server ...`
 
-Формат, що летить до B:
+Формат, що летить до B (назви полів як у `MeasurementIn` з `backend/app/main.py`;
+`seq`, `gnss_utc`, `fix`, `sats` бекенд ігнорує):
 ```json
-{"site_id":"phone-window","seq":61,"gnss_utc":"120000.00","time_error_s":null,
- "cn0_std":6.19,"pos_jump_m":0.02,"osnma_ok":null,"fix":true,"sats":6}
+{"site_id":"phone-window","site_name":"Live sensor (phone at the window)","sector":"energy",
+ "osc":"tcxo","lat":50.45,"lon":30.5167,"time_error":null,"cn0_std":6.19,"pos_jump":0.02,
+ "osnma_ok":null,"seq":61,"gnss_utc":"120000.00","fix":true,"sats":6}
 ```
 
 Для C: застосунок GnssLogger від Google пише сирі виміри з C/N0 по кожному супутнику,
@@ -55,7 +64,7 @@
 
 ```bash
 cd sensor/substation
-cp include/secrets.example.h include/secrets.h   # Wi-Fi
+cp include/secrets.example.h include/secrets.h   # Wi-Fi, BACKEND_URL, SITE_ID
 pio run -t upload && pio device monitor
 ```
 
@@ -66,18 +75,20 @@ pio run -t upload && pio device monitor
   червоний швидко — N₉₅ вичерпано.
 - **Сторінка `http://substation.local/`:** великий вердикт і відлік N₉₅ хв:сек. Її можна
   відкрити на телефоні чи проєкторі під час питчу.
+- **Звідки вердикт:** плата щосекунди питає `BACKEND_URL/sites/SITE_ID`. Від B нічого не
+  потрібно, це вже існуючий маршрут для фронтенду. `SITE_ID` — який об'єкт на карті зображає
+  макет (наприклад, той, на якому відтворюється атака FGI). У моніторі: `-> 200` працює,
+  `-> 404` бекенд ще не бачив цього об'єкта, `-> -1` нема зв'язку з бекендом.
 - **Кнопка BOOT** перемикає довіряємо → підозріло → не довіряємо (N₉₅ = 1 хв) → довіряємо.
+  Поки демо ввімкнене, дані з сервера ігноруються; повернення до «довіряємо» вмикає їх знову.
   Це запасний варіант, якщо на сцені впаде мережа.
 - Відлік рахує сама ESP32 на своєму кварці від моменту переходу в «не довіряємо», бо сервер
   щосекунди присилає той самий `holdover_min`.
 - Якщо світлодіод не світиться, на платі ревізії v1.1 він на GPIO38: поміняти `PIN_RGB` у `include/config.h`.
 
-### Для B
+### Ручна перевірка
 
-Сервер шле на `POST http://substation.local/alert` той самий JSON, що й у Wazuh (`siem_alert`).
-Слати треба **і при поверненні до `trust`**, інакше макет лишиться червоним. Найпростіше —
-щосекунди або на кожну зміну вердикту.
-
+Крім опитування, макет приймає вердикт напряму на `POST /alert` (той самий JSON, що в Wazuh).
 Перевірка без сервера:
 ```bash
 curl -X POST http://substation.local/alert -d '{"verdict":"distrust","p_attack":0.99,"reasons":["osnma_fail","cusum_alarm"],"holdover_min":2}'

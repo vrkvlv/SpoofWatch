@@ -1,17 +1,20 @@
 // SpoofWatch substation mock-up (ESP32-S3, no extra modules).
 //
-// The server POSTs verdicts to http://substation.local/alert using the same JSON it sends to the
-// SIEM: {"site": ..., "verdict": "trust|suspect|distrust", "p_attack": ..., "reasons": [...],
-//        "holdover_min": ...}. The board then:
+// Gets the verdict for its site in two ways (whichever is available):
+//   - polls GET BACKEND_URL/sites/SITE_ID every second (needs nothing from the backend team),
+//   - accepts POST /alert with the SIEM alert JSON {"verdict", "p_attack", "reasons", "holdover_min"}.
+// The board then:
 //   - shows the verdict on the on-board RGB LED (green / yellow / blinking red),
 //   - on "distrust" switches the substation to its own clock (the ESP32 crystal) and counts the
 //     remaining N95 locally (the server repeats the same holdover_min every second),
 //   - serves a web page at / with the verdict and a big countdown.
-// The BOOT button cycles trust -> suspect -> distrust -> trust for a demo without the server.
+// The BOOT button cycles trust -> suspect -> distrust -> trust for a demo without the server;
+// while the demo is on, backend updates are ignored so they do not overwrite it.
 
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <HTTPClient.h>
 #include <ESPmDNS.h>
 #include <math.h>
 #include "config.h"
@@ -19,6 +22,12 @@
 #include "secrets.h"
 #else
 #include "secrets.example.h"
+#endif
+#ifndef BACKEND_URL      // older secrets.h without the polling settings
+#define BACKEND_URL ""
+#endif
+#ifndef SITE_ID
+#define SITE_ID ""
 #endif
 
 // ================================ state ================================
@@ -36,6 +45,7 @@ struct State {
 };
 
 static State     g_state;
+static bool      g_demoActive = false;  // BOOT-button demo pauses backend polling
 static WebServer g_server(80);
 
 // Name of a verdict for JSON and logs. Called by: handleState, setVerdict.
@@ -159,17 +169,45 @@ static void handleState() {
   g_server.send(200, "application/json", json);
 }
 
-// POST /alert — verdict from the server (same JSON as the SIEM alert). Called by: WebServer.
-static void handleAlert() {
-  String body = g_server.arg("plain");
+// Applies a verdict JSON from the backend; returns false if it has no verdict.
+// Called by: handleAlert, pollBackend.
+static bool applyServerJson(const String& body) {
   String v = jsonString(body, "verdict");
   Verdict verdict = v == "trust" ? Verdict::Trust : v == "suspect" ? Verdict::Suspect
                   : v == "distrust" ? Verdict::Distrust : Verdict::Unknown;
-  if (verdict == Verdict::Unknown) { g_server.send(400, "text/plain", "missing verdict"); return; }
+  if (verdict == Verdict::Unknown) return false;
   setVerdict(verdict, jsonNumber(body, "p_attack"), jsonNumber(body, "holdover_min"),
              jsonArray(body, "reasons"), "server");
+  return true;
+}
+
+// POST /alert — verdict pushed by the server (same JSON as the SIEM alert). Called by: WebServer.
+static void handleAlert() {
   g_server.sendHeader("Access-Control-Allow-Origin", "*");
+  if (g_demoActive) { g_server.send(409, "text/plain", "demo mode, press BOOT to return"); return; }
+  if (!applyServerJson(g_server.arg("plain"))) { g_server.send(400, "text/plain", "missing verdict"); return; }
   g_server.send(200, "text/plain", "ok");
+}
+
+// Asks the backend for this site's state once per POLL_INTERVAL_MS. Called by: loop.
+// Calls: HTTPClient, applyServerJson.
+static void pollBackend() {
+  static uint32_t lastMs = 0;
+  static int lastCode = 0;
+  if (!strlen(BACKEND_URL) || !strlen(SITE_ID) || g_demoActive) return;
+  if (WiFi.status() != WL_CONNECTED || millis() - lastMs < POLL_INTERVAL_MS) return;
+  lastMs = millis();
+
+  HTTPClient http;
+  http.begin(String(BACKEND_URL) + "/sites/" + SITE_ID);
+  http.setTimeout(POLL_TIMEOUT_MS);
+  http.setConnectTimeout(POLL_TIMEOUT_MS);
+  int code = http.GET();
+  if (code == 200) applyServerJson(http.getString());
+  if (code != lastCode)  // log only changes: 200 ok, 404 = site not seen by backend yet, <0 = no connection
+    Serial.printf("poll %s/sites/%s -> %d\n", BACKEND_URL, SITE_ID, code);
+  lastCode = code;
+  http.end();
 }
 
 // ================================ LED / button ================================
@@ -202,9 +240,18 @@ static void checkButton() {
   if (prev && !now && millis() - lastMs > DEBOUNCE_MS) {
     lastMs = millis();
     switch (g_state.verdict) {
-      case Verdict::Trust:   setVerdict(Verdict::Suspect, 0.5, NAN, "\"demo\"", "button"); break;
-      case Verdict::Suspect: setVerdict(Verdict::Distrust, 0.99, DEMO_HOLDOVER_MIN, "\"demo\"", "button"); break;
-      default:               setVerdict(Verdict::Trust, 0.01, NAN, "", "button"); break;
+      case Verdict::Trust:
+        g_demoActive = true;
+        setVerdict(Verdict::Suspect, 0.5, NAN, "\"demo\"", "button");
+        break;
+      case Verdict::Suspect:
+        g_demoActive = true;
+        setVerdict(Verdict::Distrust, 0.99, DEMO_HOLDOVER_MIN, "\"demo\"", "button");
+        break;
+      default:  // back to trust ends the demo and resumes polling
+        g_demoActive = false;
+        setVerdict(Verdict::Trust, 0.01, NAN, "", "button");
+        break;
     }
   }
   prev = now;
@@ -242,6 +289,7 @@ void setup() {
 void loop() {
   g_server.handleClient();
   checkButton();
+  pollBackend();
   updateLed();
 
   static bool wasConnected = false;

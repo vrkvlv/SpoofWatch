@@ -4,10 +4,11 @@ An Android app (e.g. GPSd Forwarder) sends the phone's NMEA over UDP to this lap
 Once per fix (GGA) we build one measurement for the server:
   cn0_std      spread of satellite SNR (dB-Hz) from GSV since the previous fix
   pos_jump_m   distance from the reference point (average of the first REF_FIXES fixes)
-  time_error_s null: a phone has no PPS, its NMEA time jitters by tens of ms
+  time_error   null: a phone has no PPS, its NMEA time jitters by tens of ms
   osnma_ok     null: the phone does not report OSNMA
+  lat, lon     reference point (or current fix until it exists), for the map
 
-Run:   python3 phone_bridge.py --server http://<backend>/measurements
+Run:   python3 phone_bridge.py --server http://<backend>:8000/measurements
 Test:  python3 phone_bridge.py --replay sample.nmea
 """
 import argparse
@@ -16,6 +17,7 @@ import math
 import socket
 import statistics
 import time
+import urllib.error
 import urllib.request
 
 UDP_PORT = 5005
@@ -23,6 +25,9 @@ REF_FIXES = 60            # fixes averaged into the fixed reference point
 MIN_SATS_FOR_CN0 = 4      # fewer SNR values -> cn0_std = null
 HTTP_TIMEOUT_S = 0.5
 EARTH_RADIUS_M = 6371000.0
+SITE_NAME = "Live sensor (phone at the window)"
+SECTOR = "energy"
+OSC = "tcxo"              # irrelevant while time_error is null, kept for the backend schema
 
 
 def checksum_ok(line):
@@ -103,20 +108,26 @@ class Bridge:
                 dlon = math.radians(lon - self.ref[1]) * math.cos(math.radians(self.ref[0]))
                 pos_jump = round(EARTH_RADIUS_M * math.hypot(dlat, dlon), 2)
 
-        return {"site_id": self.site_id, "seq": self.seq, "gnss_utc": f[1],
-                "time_error_s": None, "cn0_std": cn0_std, "pos_jump_m": pos_jump,
-                "osnma_ok": None, "fix": fix, "sats": n_snr}
+        # Field names follow MeasurementIn in backend/app/main.py; extra fields are ignored there.
+        here = self.ref or ((lat, lon) if lat is not None else (None, None))
+        return {"site_id": self.site_id, "site_name": SITE_NAME, "sector": SECTOR, "osc": OSC,
+                "lat": here[0], "lon": here[1],
+                "time_error": None, "cn0_std": cn0_std, "pos_jump": pos_jump, "osnma_ok": None,
+                "seq": self.seq, "gnss_utc": f[1], "fix": fix, "sats": n_snr}
 
 
 def post(url, meas):
-    """POSTs one measurement; returns True on 2xx. Called by: main. Calls: urllib."""
+    """POSTs one measurement; returns None on 2xx, else a short error text.
+    Called by: main. Calls: urllib."""
     req = urllib.request.Request(url, data=json.dumps(meas).encode(),
                                  headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_S) as r:
-            return 200 <= r.status < 300
-    except Exception:
-        return False
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_S):
+            return None
+    except urllib.error.HTTPError as e:   # e.g. 422 = backend rejected a field (null)
+        return f"HTTP {e.code}: {e.read()[:160].decode(errors='ignore')}"
+    except Exception as e:
+        return type(e).__name__
 
 
 def lines_from_udp(port):
@@ -158,9 +169,10 @@ def main():
         meas = bridge.feed(line)
         if meas is None:
             continue
-        if args.server and not post(args.server, meas):
+        err = post(args.server, meas) if args.server else None
+        if err:
             fails += 1
-        print(json.dumps(meas) + (f"   [post fails: {fails}]" if fails else ""), flush=True)
+        print(json.dumps(meas) + (f"   [post fails: {fails}, last: {err}]" if err else ""), flush=True)
 
 
 if __name__ == "__main__":
