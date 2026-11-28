@@ -1,0 +1,237 @@
+[
+  {
+    "id": "substation-kyiv-01",
+    "name": "Kyiv 330kV Substation #01",
+    "operator": "Ukrenergo Central Grid",
+    "standard": "IEEE C37.118 (±1.0 µs)",
+    "type": "grid",
+    "lat": 50.4501,
+    "lon": 30.5234,
+    "status": "trusted",
+    "attack_probability": 0.02,
+    "attack_probability_ci": 0.01,
+    "verdict": "trust",
+    "osnma_authenticated": true,
+    "hardware_holdover_active": false,
+    "reasons": [
+      { "code": "OSNMA_OK", "label": "Galileo OSNMA ✓", "passed": true },
+      { "code": "CLOCK_DELTA", "label": "Δt = 0.08 ± 0.03 µs", "value": 0.08, "uncertainty": 0.03, "unit": "us", "passed": true },
+      { "code": "CUSUM_OK", "label": "CUSUM S = 0.14 (Nominal)", "value": 0.14, "passed": true }
+    ],
+    "n95_minutes": 18.5,
+    "n95_uncertainty_minutes": 1.8,
+    "recommendation": "GNSS timing authenticated via Galileo OSNMA. Keep primary GNSS discipline locked.",
+    "clock_cone": {
+      "t": [0, 180, 360, 540, 720, 900, 1110, 1320],
+      "mean_us": [0.02, 0.09, 0.17, 0.27, 0.39, 0.52, 0.68, 0.84],
+      "p95_us": [0.05, 0.16, 0.29, 0.44, 0.61, 0.80, 1.00, 1.24],
+      "tolerance_us": 1.0
+    },
+    "updated_at": "2026-11-28T17:59:50Z"
+  },
+  {
+    "id": "sensor-kai-window",
+    "name": "KAI DHUB Live Window Sensor",
+    "operator": "SpoofWatch Hardware Node (ESP32 + RTC)",
+    "standard": "Live Galileo Sky + Allan Dev Calibrated",
+    "type": "sensor",
+    "is_live_sensor": true,
+    "lat": 50.4394,
+    "lon": 30.4296,
+    "status": "trusted",
+    "attack_probability": 0.01,
+    "attack_probability_ci": 0.01,
+    "verdict": "trust",
+    "osnma_authenticated": true,
+    "hardware_holdover_active": false,
+    "reasons": [
+      { "code": "OSNMA_OK", "label": "Galileo OSNMA ✓ (Live)", "passed": true },
+      { "code": "CLOCK_DELTA", "label": "Δt = 0.06 ± 0.02 µs", "value": 0.06, "uncertainty": 0.02, "unit": "us", "passed": true },
+      { "code": "CN0_SPREAD", "label": "C/N₀ Spread Normal (7 SV)", "passed": true }
+    ],
+    "n95_minutes": 14.2,
+    "n95_uncertainty_minutes": 1.2,
+    "recommendation": "Live sky receiver verified. Substation Arduino mockup LED = GREEN (GNSS Locked).",
+    "clock_cone": {
+      "t": [0, 150, 300, 450, 600, 750, 852, 1020],
+      "mean_us": [0.03, 0.11, 0.21, 0.33, 0.47, 0.62, 0.73, 0.91],
+      "p95_us": [0.06, 0.19, 0.34, 0.52, 0.72, 0.90, 1.00, 1.23],
+      "tolerance_us": 1.0
+    },
+    "updated_at": "2026-11-28T17:59:55Z"
+  },
+  {
+    "id": "telecom-kyiv-5g-04",
+    "name": "Kyiv Core 5G Node #04",
+    "operator": "KyivMetro Telecom",
+    "standard": "ITU-T G.8271 (±1.5 µs)",
+    "type": "telecom",
+    "lat": 50.4632,
+    "lon": 30.5012,
+    "status": "trusted",
+    "attack_probability": 0.03,
+    "attack_probability_ci": 0.02,
+    "verdict": "trust",
+    "osnma_authenticated": true,
+    "hardware_holdover_active": false,
+    "reasons": [
+      { "code": "OSNMA_OK", "label": "Galileo OSNMA ✓", "passed": true },
+      { "code": "CLOCK_DELTA", "label": "Δt = 0.11 ± 0.04 µs", "value": 0.11, "uncertainty": 0.04, "unit": "us", "passed": true }
+    ],
+    "n95_minutes": 26.0,
+    "n95_uncertainty_minutes": 2.1,
+    "recommendation": "5G TDD phase sync within ±1.5 µs ITU-T G.8271 envelope.",
+    "clock_cone": {
+      "t": [0, 300, 600, 900, 1200, 1560, 1800],
+      "mean_us": [0.04, 0.18, 0.36, 0.58, 0.84, 1.12, 1.35],
+      "p95_us": [0.08, 0.30, 0.56, 0.86, 1.18, 1.50, 1.78],
+      "tolerance_us": 1.5
+    },
+    "updated_at": "2026-11-28T17:59:48Z"
+  },
+  {
+    "id": "port-odesa-terminal",
+    "name": "Port of Odesa Terminal Sync",
+    "operator": "Black Sea Maritime Authority",
+    "standard": "ITU-T G.8271 / Port VTS (±1.5 µs)",
+    "type": "port",
+    "lat": 46.4895,
+    "lon": 30.7406,
+    "status": "trusted",
+    "attack_probability": 0.05,
+    "attack_probability_ci": 0.02,
+    "verdict": "trust",
+    "osnma_authenticated": true,
+    "hardware_holdover_active": false,
+    "reasons": [
+      { "code": "OSNMA_OK", "label": "Galileo OSNMA ✓", "passed": true },
+      { "code": "CLOCK_DELTA", "label": "Δt = 0.15 ± 0.05 µs", "value": 0.15, "uncertainty": 0.05, "unit": "us", "passed": true }
+    ],
+    "n95_minutes": 22.4,
+    "n95_uncertainty_minutes": 1.9,
+    "recommendation": "Port VTS & crane telemetry timestamps verified. Monitoring Black Sea RF corridor.",
+    "clock_cone": {
+      "t": [0, 240, 480, 720, 960, 1344, 1560],
+      "mean_us": [0.05, 0.19, 0.37, 0.58, 0.82, 1.14, 1.34],
+      "p95_us": [0.10, 0.32, 0.58, 0.88, 1.16, 1.50, 1.76],
+      "tolerance_us": 1.5
+    },
+    "updated_at": "2026-11-28T17:59:42Z"
+  },
+  {
+    "id": "substation-lviv-west",
+    "name": "Lviv West 750kV Interconnect",
+    "operator": "Ukrenergo ENTSO-E Link",
+    "standard": "IEEE C37.118 (±1.0 µs)",
+    "type": "grid",
+    "lat": 49.8397,
+    "lon": 24.0297,
+    "status": "trusted",
+    "attack_probability": 0.01,
+    "attack_probability_ci": 0.01,
+    "verdict": "trust",
+    "osnma_authenticated": true,
+    "hardware_holdover_active": false,
+    "reasons": [
+      { "code": "OSNMA_OK", "label": "Galileo OSNMA ✓", "passed": true },
+      { "code": "CLOCK_DELTA", "label": "Δt = 0.05 ± 0.02 µs", "value": 0.05, "uncertainty": 0.02, "unit": "us", "passed": true }
+    ],
+    "n95_minutes": 24.0,
+    "n95_uncertainty_minutes": 2.0,
+    "recommendation": "ENTSO-E cross-border synchrophasor reference nominal.",
+    "clock_cone": {
+      "t": [0, 240, 480, 720, 960, 1200, 1440, 1680],
+      "mean_us": [0.02, 0.10, 0.20, 0.32, 0.45, 0.60, 0.74, 0.90],
+      "p95_us": [0.04, 0.17, 0.32, 0.49, 0.67, 0.84, 1.00, 1.19],
+      "tolerance_us": 1.0
+    },
+    "updated_at": "2026-11-28T17:59:40Z"
+  },
+  {
+    "id": "telecom-dnipro-5g",
+    "name": "Dnipro East 5G Backhaul #02",
+    "operator": "EastNet Mobile",
+    "standard": "ITU-T G.8271 (±1.5 µs)",
+    "type": "telecom",
+    "lat": 48.4647,
+    "lon": 35.0462,
+    "status": "trusted",
+    "attack_probability": 0.04,
+    "attack_probability_ci": 0.02,
+    "verdict": "trust",
+    "osnma_authenticated": true,
+    "hardware_holdover_active": false,
+    "reasons": [
+      { "code": "OSNMA_OK", "label": "Galileo OSNMA ✓", "passed": true },
+      { "code": "CLOCK_DELTA", "label": "Δt = 0.14 ± 0.04 µs", "value": 0.14, "uncertainty": 0.04, "unit": "us", "passed": true }
+    ],
+    "n95_minutes": 21.5,
+    "n95_uncertainty_minutes": 1.7,
+    "recommendation": "GNSS timing trusted. PTP Grandmaster operating in primary lock.",
+    "clock_cone": {
+      "t": [0, 240, 480, 720, 1020, 1290, 1500],
+      "mean_us": [0.04, 0.18, 0.36, 0.58, 0.88, 1.13, 1.33],
+      "p95_us": [0.09, 0.31, 0.57, 0.87, 1.21, 1.50, 1.75],
+      "tolerance_us": 1.5
+    },
+    "updated_at": "2026-11-28T17:59:35Z"
+  },
+  {
+    "id": "substation-kharkiv-02",
+    "name": "Kharkiv North Substation #02",
+    "operator": "KharkivOblenergo",
+    "standard": "IEEE C37.118 (±1.0 µs)",
+    "type": "grid",
+    "lat": 49.9935,
+    "lon": 36.2304,
+    "status": "trusted",
+    "attack_probability": 0.06,
+    "attack_probability_ci": 0.02,
+    "verdict": "trust",
+    "osnma_authenticated": true,
+    "hardware_holdover_active": false,
+    "reasons": [
+      { "code": "OSNMA_OK", "label": "Galileo OSNMA ✓", "passed": true },
+      { "code": "CLOCK_DELTA", "label": "Δt = 0.18 ± 0.05 µs", "value": 0.18, "uncertainty": 0.05, "unit": "us", "passed": true }
+    ],
+    "n95_minutes": 16.0,
+    "n95_uncertainty_minutes": 1.6,
+    "recommendation": "OSNMA cryptographic tags valid. Elevated RF floor monitored.",
+    "clock_cone": {
+      "t": [0, 180, 360, 540, 720, 960, 1140],
+      "mean_us": [0.04, 0.14, 0.26, 0.40, 0.56, 0.76, 0.93],
+      "p95_us": [0.08, 0.23, 0.41, 0.61, 0.80, 1.00, 1.21],
+      "tolerance_us": 1.0
+    },
+    "updated_at": "2026-11-28T17:59:31Z"
+  },
+  {
+    "id": "port-izmail-danube",
+    "name": "Izmail Danube Logistics Port",
+    "operator": "Danube River Ports",
+    "standard": "ITU-T G.8271 (±1.5 µs)",
+    "type": "port",
+    "lat": 45.3403,
+    "lon": 28.8322,
+    "status": "trusted",
+    "attack_probability": 0.02,
+    "attack_probability_ci": 0.01,
+    "verdict": "trust",
+    "osnma_authenticated": true,
+    "hardware_holdover_active": false,
+    "reasons": [
+      { "code": "OSNMA_OK", "label": "Galileo OSNMA ✓", "passed": true },
+      { "code": "CLOCK_DELTA", "label": "Δt = 0.09 ± 0.03 µs", "value": 0.09, "uncertainty": 0.03, "unit": "us", "passed": true }
+    ],
+    "n95_minutes": 25.0,
+    "n95_uncertainty_minutes": 2.0,
+    "recommendation": "Danube port timing sync nominal across all Galileo E1B navigation frames.",
+    "clock_cone": {
+      "t": [0, 300, 600, 900, 1200, 1500, 1740],
+      "mean_us": [0.03, 0.17, 0.35, 0.57, 0.83, 1.11, 1.34],
+      "p95_us": [0.07, 0.29, 0.55, 0.85, 1.18, 1.50, 1.76],
+      "tolerance_us": 1.5
+    },
+    "updated_at": "2026-11-28T17:59:28Z"
+  }
+]

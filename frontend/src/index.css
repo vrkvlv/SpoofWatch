@@ -1,0 +1,246 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+/* SpoofWatch v4 — Obsidian Black & Deep Royal Violet Design System */
+:root,
+.dark {
+  --background: #06050A;
+  --foreground: #F7F5FF;
+  --card: #110D1B;
+  --card-foreground: #F7F5FF;
+  --popover: #140F20;
+  --popover-foreground: #F7F5FF;
+  --primary: #A855F7;
+  --primary-foreground: #FFFFFF;
+  --secondary: #1B142B;
+  --secondary-foreground: #F7F5FF;
+  --muted: #0C0914;
+  --muted-foreground: #9E95B3;
+  --accent: #C084FC;
+  --accent-foreground: #06050A;
+  --destructive: #EF4444;
+  --destructive-foreground: #F7F5FF;
+  --border: rgba(168, 85, 247, 0.16);
+  --input: rgba(168, 85, 247, 0.22);
+  --ring: #A855F7;
+
+  --status-trusted: #10B981;
+  --status-suspicious: #F59E0B;
+  --status-untrusted: #EF4444;
+
+  --radius: 0.875rem;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+* {
+  border-color: var(--border);
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: #06050A;
+  color: #F7F5FF;
+  font-family: var(--font-sans);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Obsidian & Deep Amethyst Architectural Surfaces */
+.lux-surface {
+  background: linear-gradient(180deg, #130E20 0%, #0B0813 100%);
+  border: 1px solid rgba(168, 85, 247, 0.16);
+  box-shadow:
+    0 14px 36px -8px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(216, 180, 254, 0.08);
+}
+
+.lux-panel-glass,
+.graphite-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(22, 15, 37, 0.90) 0%,
+    rgba(11, 8, 19, 0.95) 100%
+  );
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid rgba(168, 85, 247, 0.22);
+  box-shadow:
+    0 24px 54px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(216, 180, 254, 0.10);
+}
+
+.lux-well {
+  background: #08060E;
+  border: 1px solid rgba(168, 85, 247, 0.12);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+/* Deep Obsidian Canvas with Subtle Violet Micro-Dot Grid & Top Amethyst Glow */
+.lux-dot-canvas {
+  background-color: #07050C;
+  background-image:
+    radial-gradient(680px circle at 50% -10%, rgba(139, 92, 246, 0.14), transparent 70%),
+    radial-gradient(rgba(192, 132, 252, 0.09) 1px, transparent 1px);
+  background-size: 100% 100%, 22px 22px;
+}
+
+.writing-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+
+/* Obsidian-Violet Leaflet Cartography */
+.spoofwatch-map-container {
+  background-color: #06050A !important;
+}
+
+.spoofwatch-osm-tiles {
+  filter: grayscale(100%) invert(100%) sepia(32%) hue-rotate(230deg) brightness(72%) contrast(116%);
+}
+
+.leaflet-control-zoom {
+  border: 1px solid rgba(168, 85, 247, 0.24) !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7) !important;
+}
+
+.leaflet-control-zoom a {
+  background-color: rgba(17, 13, 27, 0.95) !important;
+  color: #F7F5FF !important;
+  border-bottom: 1px solid rgba(168, 85, 247, 0.15) !important;
+  width: 34px !important;
+  height: 34px !important;
+  line-height: 32px !important;
+  font-weight: 500 !important;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #211738 !important;
+  color: #C084FC !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(6, 5, 10, 0.82) !important;
+  color: #6B6280 !important;
+  border-top: 1px solid rgba(168, 85, 247, 0.14);
+  border-left: 1px solid rgba(168, 85, 247, 0.14);
+  border-top-left-radius: 8px;
+  font-size: 10px !important;
+  padding: 2px 8px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #9E95B3 !important;
+}
+
+.spoofwatch-tooltip {
+  background: rgba(17, 13, 27, 0.97) !important;
+  border: 1px solid rgba(168, 85, 247, 0.28) !important;
+  color: #F7F5FF !important;
+  border-radius: 12px !important;
+  padding: 8px 12px !important;
+  font-family: var(--font-sans) !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.78) !important;
+}
+
+.spoofwatch-tooltip::before {
+  border-top-color: rgba(168, 85, 247, 0.28) !important;
+}
+
+@keyframes radar-pulse-red {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.85;
+  }
+  75% {
+    transform: scale(2.5);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.5);
+    opacity: 0;
+  }
+}
+
+@keyframes radar-pulse-amber {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  75% {
+    transform: scale(2.0);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.0);
+    opacity: 0;
+  }
+}
+
+.marker-pulse-red {
+  animation: radar-pulse-red 1.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.marker-pulse-amber {
+  animation: radar-pulse-amber 2.3s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker-pulse-red,
+  .marker-pulse-amber {
+    animation: none;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(192, 132, 252, 0.4);
+}

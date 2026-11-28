@@ -1,0 +1,62 @@
+[
+  {
+    "id": "evt-1039",
+    "site_id": "sensor-kai-window",
+    "site_name": "KAI DHUB Live Window Sensor",
+    "operator": "SpoofWatch Hardware Node",
+    "ts": "2026-11-28T17:59:55Z",
+    "severity": "info",
+    "status": "trusted",
+    "summary": "Live Galileo OSNMA tag verified (7 SVs) · Allan σ_y calibrated",
+    "attack_probability": 0.01,
+    "n95_minutes": 14.2,
+    "n95_uncertainty_minutes": 1.2,
+    "osnma_status": "OK",
+    "siem_forwarded": false
+  },
+  {
+    "id": "evt-1038",
+    "site_id": "substation-kyiv-01",
+    "site_name": "Kyiv 330kV Substation #01",
+    "operator": "Ukrenergo Central Grid",
+    "ts": "2026-11-28T17:59:50Z",
+    "severity": "info",
+    "status": "trusted",
+    "summary": "PMU IEEE C37.118 clock offset nominal (Δt = 0.08 µs), OSNMA ✓",
+    "attack_probability": 0.02,
+    "n95_minutes": 18.5,
+    "n95_uncertainty_minutes": 1.8,
+    "osnma_status": "OK",
+    "siem_forwarded": false
+  },
+  {
+    "id": "evt-1037",
+    "site_id": "telecom-kyiv-5g-04",
+    "site_name": "Kyiv Core 5G Node #04",
+    "operator": "KyivMetro Telecom",
+    "ts": "2026-11-28T17:58:12Z",
+    "severity": "info",
+    "status": "trusted",
+    "summary": "5G ITU-T G.8271 phase sync verified across Kyiv ISAC cluster",
+    "attack_probability": 0.03,
+    "n95_minutes": 26.0,
+    "n95_uncertainty_minutes": 2.1,
+    "osnma_status": "OK",
+    "siem_forwarded": false
+  },
+  {
+    "id": "evt-1036",
+    "site_id": "port-odesa-terminal",
+    "site_name": "Port of Odesa Terminal Sync",
+    "operator": "Black Sea Maritime Authority",
+    "ts": "2026-11-28T17:55:40Z",
+    "severity": "info",
+    "status": "trusted",
+    "summary": "Galileo E1B navigation MAC verified · Holdover reserve N95 = 22.4 min",
+    "attack_probability": 0.05,
+    "n95_minutes": 22.4,
+    "n95_uncertainty_minutes": 1.9,
+    "osnma_status": "OK",
+    "siem_forwarded": false
+  }
+]
