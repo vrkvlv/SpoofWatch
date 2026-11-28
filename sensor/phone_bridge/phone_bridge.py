@@ -64,6 +64,7 @@ class Bridge:
         self.ref_sum = [0.0, 0.0, 0]
         self.ref = None
         self.seq = 0
+        self.date = None          # (yyyy, mm, dd) from the last RMC, GGA carries only the time
 
     def feed(self, line):
         """Handles one NMEA line; returns a measurement dict on GGA, else None.
@@ -75,6 +76,8 @@ class Bridge:
         kind = fields[0][2:]
         if kind == "GSV":
             self._gsv(fields)
+        elif kind == "RMC":
+            self._rmc(fields)
         elif kind == "GGA":
             return self._gga(fields)
         return None
@@ -85,6 +88,19 @@ class Bridge:
             if f[i + 3]:
                 self.snr.append(float(f[i + 3]))
 
+    def _rmc(self, f):
+        """Remembers the UTC date (field 9, ddmmyy) so gnss_utc can be full ISO 8601."""
+        if len(f) > 9 and len(f[9]) == 6:
+            d = f[9]
+            self.date = (2000 + int(d[4:6]), int(d[2:4]), int(d[0:2]))
+
+    def _iso_utc(self, hhmmss):
+        """GGA time + last RMC date -> '2026-11-28T14:21:50Z', None if either is missing."""
+        if self.date is None or len(hhmmss) < 6:
+            return None
+        y, mo, d = self.date
+        return f"{y:04d}-{mo:02d}-{d:02d}T{hhmmss[0:2]}:{hhmmss[2:4]}:{hhmmss[4:6]}Z"
+
     def _gga(self, f):
         """Builds the measurement for this fix and resets the SNR buffer."""
         self.seq += 1
@@ -93,7 +109,6 @@ class Bridge:
         lon = nmea_to_deg(f[4], f[5]) if fix else None
 
         cn0_std = round(statistics.stdev(self.snr), 2) if len(self.snr) >= MIN_SATS_FOR_CN0 else None
-        n_snr = len(self.snr)
         self.snr = []
 
         pos_jump = None
@@ -108,12 +123,13 @@ class Bridge:
                 dlon = math.radians(lon - self.ref[1]) * math.cos(math.radians(self.ref[0]))
                 pos_jump = round(EARTH_RADIUS_M * math.hypot(dlat, dlon), 2)
 
-        # Field names follow MeasurementIn in backend/app/main.py; extra fields are ignored there.
+        # Fields follow docs/contracts/measurement.json (missing value = null, never 0 or -1).
         here = self.ref or ((lat, lon) if lat is not None else (None, None))
         return {"site_id": self.site_id, "site_name": SITE_NAME, "sector": SECTOR, "osc": OSC,
                 "lat": here[0], "lon": here[1],
                 "time_error": None, "cn0_std": cn0_std, "pos_jump": pos_jump, "osnma_ok": None,
-                "seq": self.seq, "gnss_utc": f[1], "fix": fix, "sats": n_snr}
+                "seq": self.seq, "gnss_utc": self._iso_utc(f[1]), "fix": fix,
+                "sats": int(f[7]) if len(f) > 7 and f[7].isdigit() else 0}
 
 
 def post(url, meas):

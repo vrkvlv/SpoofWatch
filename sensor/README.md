@@ -21,10 +21,10 @@
 у NMEA гуляє на десятки мілісекунд. Тому `time_error_s` і `osnma_ok` завжди `null`.
 Перевірка часу, N₉₅ і OSNMA показуються на записах FGI. Так і кажемо журі.
 
-⚠️ **Зараз бекенд відхиляє виміри телефона (HTTP 422):** у `MeasurementIn` поля
-`time_error`, `pos_jump`, `osnma_ok` обов'язкові числа, а `Detector.step()` падає на `None`.
-Це задачі A (режим «виміру нема» в детекторі, `math/TODO.md` п. 2) і B (зробити ці поля
-`Optional`). Підставляти нулі в мосту не можна: сенсор світився б зеленим з хибної причини.
+⚠️ **Поки B не оновить `MeasurementIn` під контракт, бекенд відхиляє виміри телефона (HTTP 422):**
+там `time_error`, `pos_jump`, `osnma_ok`, `lat`, `lon` — обов'язкові числа, а контракт дозволяє `null`.
+Детектор A `None` уже тримає. Підставляти нулі в мосту не можна: сенсор світився б зеленим
+з хибної причини.
 
 ## Мережа
 
@@ -49,13 +49,13 @@
 3. `--save` пише сирий NMEA. Записом можна відтворити демо без телефона:
    `python3 phone_bridge.py --replay phone.nmea --rate 1 --server ...`
 
-Формат, що летить до B (назви полів як у `MeasurementIn` з `backend/app/main.py`;
-`seq`, `gnss_utc`, `fix`, `sats` бекенд ігнорує):
+Формат — за контрактом C `docs/contracts/measurement.json` (перевірено валідатором схеми):
 ```json
 {"site_id":"phone-window","site_name":"Live sensor (phone at the window)","sector":"energy",
  "osc":"tcxo","lat":50.45,"lon":30.5167,"time_error":null,"cn0_std":6.19,"pos_jump":0.02,
- "osnma_ok":null,"seq":61,"gnss_utc":"120000.00","fix":true,"sats":6}
+ "osnma_ok":null,"seq":61,"gnss_utc":"2026-11-28T12:00:00Z","fix":true,"sats":7}
 ```
+`gnss_utc` = час із GGA + дата з RMC; поки RMC не прийшов — `null`.
 
 Для C: застосунок GnssLogger від Google пише сирі виміри з C/N0 по кожному супутнику,
 а на багатьох телефонах і навігаційні повідомлення Galileo. Це реальні дані з Києва.
