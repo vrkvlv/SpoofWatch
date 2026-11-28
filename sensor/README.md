@@ -79,12 +79,23 @@ pio run -t upload && pio device monitor
   макет. За замовчуванням `substation-kyiv-01`: головний сценарій атаки, там є час і відлік N₉₅.
   `sensor-kai-window` — макет повторює живий телефон, але без відліку (у телефона нема часу). У моніторі: `-> 200` працює,
   `-> 404` бекенд ще не бачив цього об'єкта, `-> -1` нема зв'язку з бекендом.
+- **Повернення на GNSS:** після «не довіряємо» макет лишається на власному годиннику, доки
+  не мине 10 с поспіль без `distrust` (`REACQUIRE_MS` у `config.h`). Справжня підстанція теж не
+  перемикається назад від однієї доброї секунди, а заодно макет не блимає, якщо вердикт скаче.
 - **Кнопка BOOT** перемикає довіряємо → підозріло → не довіряємо (N₉₅ = 1 хв) → довіряємо.
   Поки демо ввімкнене, дані з сервера ігноруються; повернення до «довіряємо» вмикає їх знову.
   Це запасний варіант, якщо на сцені впаде мережа.
 - Відлік рахує сама ESP32 на своєму кварці від моменту переходу в «не довіряємо», бо сервер
   щосекунди присилає той самий `holdover_min`.
 - Якщо світлодіод не світиться, на платі ревізії v1.1 він на GPIO38: поміняти `PIN_RGB` у `include/config.h`.
+
+### Перевірка з бекендом: `test_feed.py`
+
+Подає на бекенд 90 с чистого неба, потім 60 с атаки для одного об'єкта (синтетика, лише для
+перевірки макета, не для слайдів). Макет має піти зелений → червоний з відліком N₉₅.
+```bash
+python3 sensor/substation/test_feed.py --server http://127.0.0.1:8000 --site substation-kyiv-01
+```
 
 ### Ручна перевірка і `POST /alert`
 
@@ -95,13 +106,15 @@ pio run -t upload && pio device monitor
 
 ```bash
 TOKEN=$(openssl rand -hex 16)     # вписати те саме значення в ALERT_TOKEN і прошити
-curl -X POST http://substation.local/alert -H "X-SpoofWatch-Token: $TOKEN" \
+curl -X POST http://substation.local/alert -H "X-SpoofWatch-Token: $TOKEN" -H "Content-Type: application/json" \
      -d '{"verdict":"distrust","p_attack":0.99,"reasons":["osnma_fail","cusum_alarm"],"holdover_min":2}'
-curl -X POST http://substation.local/alert -H "X-SpoofWatch-Token: $TOKEN" \
+curl -X POST http://substation.local/alert -H "X-SpoofWatch-Token: $TOKEN" -H "Content-Type: application/json" \
      -d '{"verdict":"trust","p_attack":0.01,"reasons":[],"holdover_min":null}'
-curl -X POST http://substation.local/alert -d '{"verdict":"trust"}'    # -> 401 unauthorized
+curl -X POST http://substation.local/alert -H "Content-Type: application/json" -d '{"verdict":"trust"}'  # -> 401
 curl http://substation.local/state
 ```
+`Content-Type: application/json` обов'язковий: без нього curl шле дані форми, і макет відповідає
+`400 missing verdict`.
 
 Що лишається відкритим: токен іде відкритим HTTP, тож у тій самій Wi-Fi його можна підслухати,
 а відповіді бекенду на опитування не підписані. Для хакатонного демо на власній точці доступу

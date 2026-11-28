@@ -9,6 +9,8 @@
 //   - shows the verdict on the on-board RGB LED (green / yellow / blinking red),
 //   - on "distrust" switches the substation to its own clock (the ESP32 crystal) and counts the
 //     remaining N95 locally (the server repeats the same holdover_min every second),
+//   - goes back to GNSS only after REACQUIRE_MS without "distrust" (a real substation does not
+//     re-lock on one good second; this also rides out a flapping verdict),
 //   - serves a web page at / with the verdict and a big countdown.
 // The BOOT button cycles trust -> suspect -> distrust -> trust for a demo without the server;
 // while the demo is on, backend updates are ignored so they do not overwrite it.
@@ -51,6 +53,7 @@ struct State {
 
 static State     g_state;
 static bool      g_demoActive = false;  // BOOT-button demo pauses backend polling
+static uint32_t  g_calmSinceMs = 0;     // first non-distrust message while on own clock, 0 = none
 static WebServer g_server(80);
 
 // Name of a verdict for JSON and logs. Called by: handleState, setVerdict.
@@ -74,6 +77,20 @@ static double remainingS() {
 // Called by: handleAlert, checkButton.
 static void setVerdict(Verdict v, double pAttack, double holdoverMin, const String& reasons,
                        const char* source) {
+  // On own clock: stay there until GNSS has looked fine for REACQUIRE_MS (button demo excepted).
+  if (g_state.verdict == Verdict::Distrust && strcmp(source, "button") != 0) {
+    if (v == Verdict::Distrust) {
+      g_calmSinceMs = 0;
+    } else {
+      if (g_calmSinceMs == 0) {
+        g_calmSinceMs = millis();
+        Serial.printf("server says %s, staying on own clock for %lu s before re-locking to GNSS\n",
+                      verdictName(v), (unsigned long)(REACQUIRE_MS / 1000));
+      }
+      if (millis() - g_calmSinceMs < REACQUIRE_MS) { g_state.lastMsgMs = millis(); return; }
+    }
+  }
+  g_calmSinceMs = 0;
   bool entering = v == Verdict::Distrust && g_state.verdict != Verdict::Distrust;
   if (entering) {
     g_state.holdoverMin = holdoverMin;
@@ -288,8 +305,10 @@ void setup() {
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   rgbLedWrite(PIN_RGB, 0, 0, 0);
 
+  // Always start the network stack: WebServer and HTTPClient crash (assert in xQueueSemaphoreTake)
+  // if lwIP was never initialised, which only WiFi.mode() does.
+  WiFi.mode(WIFI_STA);
   if (strlen(WIFI_SSID)) {
-    WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
     WiFi.begin(WIFI_SSID, WIFI_PASS);
     Serial.printf("connecting to %s", WIFI_SSID);
