@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "measurement",
+  "description": "One measurement per second from a sensor (or data pipeline) to backend POST /measurements. Missing value = null, never 0 or -1.",
+  "type": "object",
+  "required": ["site_id", "time_error_s", "cn0_std", "pos_jump_m", "osnma_ok"],
+  "properties": {
+    "site_id":      { "type": "string", "description": "unique site id, e.g. 'substation-kyiv-01'" },
+    "seq":          { "type": "integer", "description": "measurement counter, s since sensor start" },
+    "gnss_utc":     { "type": ["string", "null"], "description": "GNSS time of the fix, ISO 8601 UTC" },
+    "time_error_s": { "type": ["number", "null"], "description": "s, GNSS time minus local clock; null if sensor has no local clock" },
+    "cn0_std":      { "type": ["number", "null"], "description": "dB-Hz, std of C/N0 across tracked satellites" },
+    "pos_jump_m":   { "type": ["number", "null"], "description": "m, horizontal distance from the site's reference point; null until reference is known" },
+    "osnma_ok":     { "type": ["integer", "null"], "enum": [0, 1, null], "description": "1 = Galileo OSNMA passed, 0 = failed, null = not available" },
+    "fix":          { "type": "boolean", "description": "true if the receiver has a valid position fix" },
+    "sats":         { "type": "integer", "description": "number of satellites in the fix" },
+    "lat":          { "type": ["number", "null"], "description": "deg, site latitude for the map; optional, backend may take it from its site list" },
+    "lon":          { "type": ["number", "null"], "description": "deg, site longitude for the map; optional" },
+    "sector":       { "type": "string", "enum": ["energy", "telecom", "port"], "description": "optional, default from backend" },
+    "osc":          { "type": "string", "description": "optional, local oscillator type, e.g. 'ocxo', 'tcxo', 'rtc'" }
+  },
+  "example": {
+    "site_id": "substation-kyiv-01",
+    "seq": 128,
+    "gnss_utc": "2023-10-03T14:21:50Z",
+    "time_error_s": 8.0374e-3,
+    "cn0_std": 3.30,
+    "pos_jump_m": 65.56,
+    "osnma_ok": null,
+    "fix": true,
+    "sats": 11,
+    "lat": 60.18226,
+    "lon": 24.82844,
+    "sector": "energy"
+  }
+}
