@@ -6,12 +6,15 @@ Calls: h5py (pvt.mat), a small RINEX 3 parser (C/N0), numpy.
 Usage:
     python3 fgi_to_track.py --pvt ~/spoof/run_full/pvt.mat \
         --rinex ~/spoof/run_full/GSDR332r02.26O --out gnss_track.csv
+    Other datasets (e.g. TEXBAT, reference point not published):
+        ... --ref-from-first 60      # reference = mean of the first 60 s (must be clean)
+        ... --ref-lat 30.28 --ref-lon -97.73 --ref-h 150   # or a known point
 
 Output columns (same as math/make_test_data.py):
     second        s, seconds since the first valid fix (1 row per second)
     time_error_s  s, receiver clock offset from gnss-sdr PVT (proxy, agree with A)
     cn0_std       dB-Hz, sample std (n-1) of C/N0 across tracked satellites; nan if < 4
-    pos_jump_m    m, HORIZONTAL distance from the FGI reference point
+    pos_jump_m    m, HORIZONTAL distance from the reference point (FGI by default)
     osnma_ok      nan = no OSNMA data (not 0: 0 means "signature failed")
 """
 import argparse
@@ -76,6 +79,7 @@ def read_pvt(path):
             "x": col("pos_x"), "y": col("pos_y"), "z": col("pos_z"),   # m, ECEF
             "clk_s": col("user_clk_offset"),     # s
             "sats": col("valid_sats"),
+            "lat": col("latitude"), "lon": col("longitude"),             # deg
         }
     ok = (pvt["sats"] >= MIN_SATS) & np.isfinite(pvt["x"]) & (pvt["x"] != 0)
     return {k: v[ok] for k, v in pvt.items()}
@@ -139,12 +143,24 @@ def main():
     ap.add_argument("--pvt", required=True, help="pvt.mat from gnss-sdr")
     ap.add_argument("--rinex", required=True, help="RINEX 3 observation file (*.26O)")
     ap.add_argument("--out", default="gnss_track.csv")
+    ap.add_argument("--ref-lat", type=float, default=REF_LAT_DEG, help="deg, reference latitude")
+    ap.add_argument("--ref-lon", type=float, default=REF_LON_DEG, help="deg, reference longitude")
+    ap.add_argument("--ref-h", type=float, default=REF_H_M, help="m, reference ellipsoidal height")
+    ap.add_argument("--ref-from-first", type=int, default=0, metavar="N",
+                    help="s; if > 0, reference = mean position of the first N seconds (clean part)")
     args = ap.parse_args()
 
     pvt = read_pvt(args.pvt)
     idx = first_epoch_per_second(pvt["tow_s"])
     tow = pvt["tow_s"][idx]
-    ref = geodetic_to_ecef(REF_LAT_DEG, REF_LON_DEG, REF_H_M)
+    if args.ref_from_first > 0:
+        first = idx[:args.ref_from_first]
+        ref = (pvt["x"][first].mean(), pvt["y"][first].mean(), pvt["z"][first].mean())
+        ref_lat, ref_lon = pvt["lat"][first].mean(), pvt["lon"][first].mean()
+        print(f"reference = mean of first {len(first)} s: {ref_lat:.6f}, {ref_lon:.6f}")
+    else:
+        ref_lat, ref_lon = args.ref_lat, args.ref_lon
+        ref = geodetic_to_ecef(ref_lat, ref_lon, args.ref_h)
 
     cn0 = read_rinex_cn0(args.rinex)
 
@@ -152,7 +168,7 @@ def main():
     t0 = math.floor(tow[0])
     for k, i in enumerate(idx):
         e, n, u = ecef_offset_to_enu(pvt["x"][i] - ref[0], pvt["y"][i] - ref[1],
-                                     pvt["z"][i] - ref[2], REF_LAT_DEG, REF_LON_DEG)
+                                     pvt["z"][i] - ref[2], ref_lat, ref_lon)
         sec = int(math.floor(tow[k]))
         rows.append((sec - t0,
                      pvt["clk_s"][i],
