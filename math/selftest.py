@@ -28,6 +28,7 @@ FGI_SETTINGS = dict(osc="tcxo", sigma_ns=14, pos_jump_m=34, q=(1.483e-15, 8.550e
 ATTACK_START_S = 1800        # where make_test_data.py starts the time pull
 MAX_DETECT_S = 60            # we claim seconds, not minutes
 TRUE_Q1, TRUE_Q2 = 1e-22, 3e-25      # what make_test_data.py builds clock_log.csv with
+OSNMA_NO_DATA_CODES = (float("nan"), -1)   # both spellings of "no OSNMA in this run"
 FIT_TOLERANCE = 5.0          # q1/q2 recovered within this factor is fine for a 3 h log
 PRIOR = 0.01                 # attack_probability default prior, see spoofmath
 
@@ -47,7 +48,7 @@ def check_detection():
     det = Detector()
     first_alarm, clean_alarms = None, 0
     for row in data:
-        r = det.step(row["time_error_s"], row["cn0_std"], row["pos_jump_m"], int(row["osnma_ok"]))
+        r = det.step(row["time_error_s"], row["cn0_std"], row["pos_jump_m"], row["osnma_ok"])
         second = int(row["second"])
         if second < ATTACK_START_S:
             clean_alarms += r["verdict"] == "distrust"
@@ -84,6 +85,17 @@ def check_sensor_without_time():
     check("missing data leaves the probability at the prior",
           abs(blind["p_attack"] - PRIOR) < 1e-9, f"p_attack={blind['p_attack']}, prior={PRIOR}")
     check("siem_alert still builds", "checks_used" in siem_alert("phone-window", partial))
+
+    # A CSV carries "no data" as nan, and the old converter wrote -1. Neither may be read
+    # as a passed OSNMA check, and neither may reach int().
+    for code in OSNMA_NO_DATA_CODES:
+        try:
+            r = Detector().step(1e-9, 3.5, 0.4, code)
+            ok = "osnma_fail" not in r["checks_used"]
+            detail = f"checks_used={r['checks_used']}"
+        except Exception as exc:                               # noqa: BLE001
+            ok, detail = False, f"{type(exc).__name__}: {exc}"
+        check(f"osnma_ok={code} counts as no data", ok, detail)
 
 
 def check_allan_chain():

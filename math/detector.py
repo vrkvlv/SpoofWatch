@@ -5,7 +5,10 @@ import numpy as np
 from spoofmath import (clock_model, kalman_step, kalman_predict, cusum_update,
                        attack_probability, holdover_n95, R_GNSS, TOLERANCE, OSCILLATORS)
 
-OSNMA_NO_DATA = -1  # data/pipeline/fgi_to_track.py: -1 = no OSNMA in this run, 0 = signature failed
+# docs/contracts/measurement.json: osnma_ok is 1 (passed), 0 (signature failed) or null
+# (not available). In a CSV "null" arrives as nan. -1 was the first converter's code for
+# "no data" and is still accepted so older exports replay unchanged.
+OSNMA_NO_DATA = -1
 Z_CLIP = 10.0       # CUSUM never sees a surprise larger than this, see below
 WARMUP_S = 60       # seconds of trusted GNSS time before N95 means anything
 P_SUSPECT = 0.30    # above this: suspect
@@ -160,7 +163,7 @@ if __name__ == "__main__":
     det = Detector()
     first_alarm = None
     for row in data:
-        r = det.step(row["time_error_s"], row["cn0_std"], row["pos_jump_m"], int(row["osnma_ok"]))
+        r = det.step(row["time_error_s"], row["cn0_std"], row["pos_jump_m"], row["osnma_ok"])
         s = int(row["second"])
         if r["verdict"] != "trust" and first_alarm is None:
             first_alarm = s
