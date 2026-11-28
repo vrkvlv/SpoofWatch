@@ -10,9 +10,9 @@ Usage:
 Output columns (same as math/make_test_data.py):
     second        s, seconds since the first valid fix (1 row per second)
     time_error_s  s, receiver clock offset from gnss-sdr PVT (proxy, agree with A)
-    cn0_std       dB-Hz, std of C/N0 across all tracked satellites at that second
+    cn0_std       dB-Hz, sample std (n-1) of C/N0 across tracked satellites; nan if < 4
     pos_jump_m    m, HORIZONTAL distance from the FGI reference point
-    osnma_ok      -1 = no OSNMA data (not 0: 0 means "signature failed")
+    osnma_ok      nan = no OSNMA data (not 0: 0 means "signature failed")
 """
 import argparse
 import datetime as dt
@@ -31,8 +31,8 @@ WGS84_A = 6378137.0
 WGS84_F = 1 / 298.257223563
 WGS84_E2 = WGS84_F * (2 - WGS84_F)
 
-MIN_SATS = 4            # fewer satellites -> no valid fix
-OSNMA_UNKNOWN = -1      # no OSNMA data in this run
+MIN_SATS = 4            # fewer satellites -> no fix, no cn0_std (contract)
+OSNMA_UNKNOWN = float("nan")  # no OSNMA data -> None in math/detector.py
 SECONDS_PER_DAY = 86400
 
 # RINEX 3 observation record layout
@@ -101,8 +101,8 @@ def read_rinex_cn0(path):
     values = []
 
     def flush():
-        if current_tow is not None and len(values) >= 2:
-            cn0_std[int(math.floor(current_tow))] = float(np.std(values))
+        if current_tow is not None and len(values) >= MIN_SATS:
+            cn0_std[int(math.floor(current_tow))] = float(np.std(values, ddof=1))
 
     with open(path, "r") as f:
         for line in f:                                   # header
@@ -161,7 +161,7 @@ def main():
                      OSNMA_UNKNOWN))
 
     data = np.array(rows, dtype=float)
-    np.savetxt(args.out, data, fmt=["%d", "%.12e", "%.3f", "%.3f", "%d"], delimiter=",",
+    np.savetxt(args.out, data, fmt=["%d", "%.12e", "%.3f", "%.3f", "%.0f"], delimiter=",",
                header="second,time_error_s,cn0_std,pos_jump_m,osnma_ok", comments="")
 
     missing = int(np.isnan(data[:, 2]).sum())
