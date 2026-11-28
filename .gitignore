@@ -3,6 +3,7 @@ math/out/
 data/raw/
 data/processed/
 sensor/logs/
+*.nmea
 results/metrics/*.png
 *.png
 *.csv
@@ -16,9 +17,15 @@ venv/
 # secrets / env
 .env
 .env.*
+secrets.h
 
 # editors / os
 .vscode/
 .idea/
+.DS_Store
 Thumbs.db
 desktop.ini
+
+# platformio (sensor/)
+.pio/
+platformio-device-monitor-*.log
