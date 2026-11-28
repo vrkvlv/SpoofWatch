@@ -46,7 +46,7 @@ pio device monitor
 # DS3231 1 Hz: ok
 # capture clock: 80000000 Hz
 CLK,12,-312456789.125
-MEAS,{"site_id":"window-sensor","seq":12,...}
+MEAS,{"site_id":"sensor-kai-window","seq":12,...}
 ```
 `# no PPS for 5 s` — ще нема фіксу (антену до вікна) або не підключений PPS.
 
@@ -78,7 +78,7 @@ awk -F, 'NR>2 && $1!=p+1 {print "gap after", p} {p=$1}' ../logs/clock_log.csv
 Сенсор шле `POST SERVER_URL` раз на секунду, формат — за `docs/contracts/measurement.json`:
 
 ```json
-{"site_id":"window-sensor","site_name":"Live sensor (GNSS module at the window)","sector":"energy",
+{"site_id":"sensor-kai-window","site_name":"KAI DHUB Live Window Sensor","sector":"energy",
  "osc":"tcxo","seq":12,"gnss_utc":"2026-11-28T12:00:00Z","time_error":-2.31e-07,"cn0_std":4.21,
  "pos_jump":null,"osnma_ok":null,"fix":true,"sats":11,"lat":50.45,"lon":30.5166667}
 ```

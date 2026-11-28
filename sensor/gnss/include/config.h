@@ -22,8 +22,8 @@ constexpr uint32_t SQW_TIMEOUT_S  = 2;    // no RTC edge for this many PPS -> RT
 constexpr double TICKS_EMA_ALPHA  = 1.0 / 16;  // smoothing of the ESP32 timebase calibration
 
 // ---- Network ----
-constexpr const char* SITE_ID        = "window-sensor";
-constexpr const char* SITE_NAME      = "Live sensor (GNSS module at the window)";
+constexpr const char* SITE_ID        = "sensor-kai-window";  // same id as on the map
+constexpr const char* SITE_NAME      = "KAI DHUB Live Window Sensor";
 constexpr const char* SECTOR         = "energy";
 constexpr const char* OSC            = "tcxo";   // DS3231 is a temperature-compensated XO
 constexpr uint32_t    HTTP_TIMEOUT_MS = 400;

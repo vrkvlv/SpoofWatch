@@ -28,7 +28,7 @@ REF_FIXES = 60            # fixes averaged into the fixed reference point
 MIN_SATS_FOR_CN0 = 4      # fewer SNR values -> cn0_std = null
 HTTP_TIMEOUT_S = 0.5
 EARTH_RADIUS_M = 6371000.0
-SITE_NAME = "Live sensor (phone at the window)"
+SITE_NAME = "KAI DHUB Live Window Sensor"
 SECTOR = "energy"
 OSC = "tcxo"              # irrelevant while time_error is null, kept for the backend schema
 
@@ -171,7 +171,7 @@ def lines_from_file(path, rate_hz):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--server", help="backend URL for measurements; omit to print only")
-    ap.add_argument("--site", default="phone-window")
+    ap.add_argument("--site", default="sensor-kai-window", help="site id on the map (frontend/mock/sites.json)")
     ap.add_argument("--port", type=int, default=UDP_PORT)
     ap.add_argument("--replay", help="read NMEA from a file instead of UDP")
     ap.add_argument("--rate", type=float, default=0, help="replay speed, fixes per second")
