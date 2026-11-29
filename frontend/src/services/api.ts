@@ -371,8 +371,8 @@ export async function triggerBackendScenario(
     }
   };
 
-  // Fresh-server guarantee (PR #18): Detector.start_clock() now requires 10 consecutive
-  // clean time measurements before Kalman/CUSUM/time_jump activate.
+  // Fresh-server guarantee (PR #18): Detector.start_clock() needs 10 clean fixes to
+  // initialize + WARMUP_S = 60 calm seconds for real Kalman N95 holdover calculation.
   const warmupPayload = {
     ...siteMeta,
     gnss_utc: now,
@@ -383,7 +383,7 @@ export async function triggerBackendScenario(
     fix: true,
     sats: isOdesa ? 10 : 11,
   };
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 72; i++) {
     await postMeasurement(warmupPayload);
   }
 

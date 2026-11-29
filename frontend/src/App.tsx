@@ -33,7 +33,7 @@ import { ThreatMap } from '@/components/ThreatMap';
 import AeroShards from '@/components/ui/AeroShards';
 
 export function App() {
-  const [lang, setLang] = useState<UiLang>('uk');
+  const [lang, setLang] = useState<UiLang>('en');
   const [activePage, setActivePage] = useState<WorkspacePageId>('general');
   const [isMapOpen, setIsMapOpen] = useState<boolean>(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);

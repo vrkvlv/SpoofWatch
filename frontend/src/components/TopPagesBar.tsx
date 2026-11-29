@@ -3,6 +3,7 @@ import {
   ArrowCounterClockwise,
   ChartLineUp,
   Cpu,
+  GlobeSimple,
   Info,
   Play,
   ShieldCheck,
@@ -54,6 +55,7 @@ export const TopPagesBar: React.FC<TopPagesBarProps> = ({
   isAttackActive,
   alertCount,
   lang,
+  onToggleLang,
 }) => {
   const [simOpen, setSimOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -262,6 +264,17 @@ export const TopPagesBar: React.FC<TopPagesBarProps> = ({
         gooeyness={0.55}
         wobble={0.5}
       />
+
+      {/* Top-Right Compact EN / UA Language Switcher */}
+      <button
+        type="button"
+        onClick={onToggleLang}
+        title={lang === 'en' ? 'Switch to Ukrainian (UA)' : 'Перемкнути на англійську (EN)'}
+        className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#090711]/90 px-3 py-1.5 font-mono text-[11px] font-bold tracking-wide text-[#F7F5FF] shadow-lg backdrop-blur-md transition-colors hover:border-white/45 hover:bg-white/[0.08] cursor-pointer"
+      >
+        <GlobeSimple weight="duotone" className="h-3.5 w-3.5 text-[#C084FC]" />
+        <span>{lang === 'en' ? 'EN' : 'UA'}</span>
+      </button>
     </header>
   );
 };

@@ -31,6 +31,7 @@ import { UI_COPY, type UiLang } from '@/data/i18n';
 import { ClockConeChart } from '@/components/ClockConeChart';
 import AeroShards from '@/components/ui/AeroShards';
 import { AeroShardsFallback } from '@/components/ui/AeroShardsFallback';
+import DotGrid from '@/components/ui/DotGrid';
 import StrokeText from '@/components/ui/StrokeText';
 import type { RocProfileId } from '@/components/LeftPageSidebar';
 import { cn } from '@/lib/utils';
@@ -236,6 +237,34 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
         </div>
       )}
 
+      {/* Subtle Interactive DotGrid background on operational pages */}
+      {activePage !== 'general' && (
+        <div className="pointer-events-none absolute inset-0 z-0">
+          <DotGrid
+            baseColor="#3a3446"
+            activeColor="#7c3aed"
+            shape="circle"
+            dotSize={5}
+            gap={18}
+            proximity={100}
+            strength={0.25}
+            bounce={0.25}
+            tension={0.25}
+            returnDuration={0.7}
+            shockRadius={490}
+            shockStrength={5}
+            swell={0.4}
+            stretch={0}
+            glow={0.15}
+            fade={0.2}
+            intro
+            opacity={0.38}
+            mouseInteraction
+            clickShock={false}
+          />
+        </div>
+      )}
+
       {/* Main Spacious Canvas */}
       <div className="relative z-10 flex flex-1 flex-col justify-center overflow-y-auto px-6 py-8 sm:px-12">
         <AnimatePresence mode="wait">
@@ -282,8 +311,8 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                   [
                     {
                       id: 'telemetry' as const,
-                      title: 'Телеметрія',
-                      sub: selectedSite.n95_minutes !== null ? `N₉₅ = ${selectedSite.n95_minutes.toFixed(1)}m` : 'N₉₅: немає даних',
+                      title: lang === 'en' ? 'Telemetry' : 'Телеметрія',
+                      sub: selectedSite.n95_minutes !== null ? `N₉₅ = ${selectedSite.n95_minutes.toFixed(1)}m` : lang === 'en' ? 'N₉₅: no data' : 'N₉₅: немає даних',
                       Icon: Cpu,
                     },
                     {
@@ -299,7 +328,7 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                     },
                     {
                       id: 'analytics' as const,
-                      title: 'Метрики',
+                      title: lang === 'en' ? 'Metrics' : 'Метрики',
                       sub: 'TG_SFMC · 0/95 FAR',
                       Icon: ChartLineUp,
                     },
@@ -429,7 +458,7 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                       </>
                     ) : (
                       <span className="text-3xl font-bold tracking-tight text-[#9E95B3]">
-                        Немає даних
+                        {lang === 'en' ? 'No data' : 'Немає даних'}
                       </span>
                     )}
                   </div>
@@ -457,10 +486,10 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                   </div>
                   <div>
                     <div className="text-sm font-bold text-[#F7F5FF]">
-                      Конус похибки N₉₅
+                      {lang === 'en' ? 'Holdover Cone N₉₅' : 'Конус похибки N₉₅'}
                     </div>
                     <div className="mt-1 font-mono text-xs text-[#9E95B3]">
-                      Графік Калмана
+                      {lang === 'en' ? 'Kalman Forecast' : 'Графік Калмана'}
                     </div>
                   </div>
                 </button>
@@ -481,7 +510,7 @@ export const CenterWorkspaceStage: React.FC<CenterWorkspaceStageProps> = ({
                   </div>
                   <div>
                     <div className="text-sm font-bold text-[#F7F5FF]">
-                      Докази OSNMA ({selectedSite.reasons.length})
+                      {lang === 'en' ? `Evidence & Checks (${selectedSite.reasons.length})` : `Докази та перевірки (${selectedSite.reasons.length})`}
                     </div>
                     <div className="mt-1 truncate font-mono text-xs text-[#9E95B3]">
                       Galileo OSNMA
