@@ -125,6 +125,15 @@ done && curl -s -X POST http://127.0.0.1:8000/measurements \
 python -m pytest -v backend/tests/test_api.py
 ```
 
+---
+![Wazuh SIEM Level 12 Alert Proof](docs/wazuh_alert_proof.png)
+
+Verified indexed alert in `wazuh-alerts-4.x-2026.11.29` (`id: 1795948159.241`, `decoder.name: json`, `rule.id: 100502`, `rule.level: 12`):
+- `full_log`: `{"site":"substation-kyiv-01","verdict":"distrust","p_attack":1.0,"reasons":["osnma_fail","cn0_uniform","position_jump","cusum_alarm"],"holdover_min":3.9,"app":"spoofwatch"}`
+- `rule.description`: `SpoofWatch: GNSS SPOOFING, DISTRUST at site substation-kyiv-01, p_attack=1, holdover 3.900000 min`
+
+---
+
 ## Environment Variables (Optional)
 
 | Variable | Default | Description |
