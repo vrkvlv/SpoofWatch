@@ -350,6 +350,7 @@ export function App() {
           <div className="flex min-w-0 flex-1 flex-col gap-3 sm:gap-3.5">
             <TopPagesBar
               activePage={activePage}
+              useMock={useMock}
               onSelectPage={setActivePage}
               scenarios={SCENARIOS}
               selectedScenarioId={selectedScenarioId}
