@@ -18,6 +18,7 @@ import sys
 import numpy as np
 
 from detector import Detector, siem_alert
+from gap_false_alarms import CLEAN, clean_rows, one_trial
 from replay import load_track
 from spoofmath import allan_deviation, fit_q1_q2
 
@@ -205,6 +206,30 @@ def check_texbat_track():
           offset is not None and 1.0e-6 < offset < 1.5e-6, f"gap_jump_s = {offset * 1e9:.0f} ns")
 
 
+def check_gap_false_alarms():
+    """Cuts outages out of clean recordings and counts gap_jump alarms: the clock really did
+    keep running across the cut, so every alarm there is a false one. This is the only
+    measured number behind CHECKS['gap_jump'], and the full sweep lives in
+    gap_false_alarms.py - here one length is run as a regression."""
+    length, trials, alarms = 20, 0, 0
+    for path, until, kw in CLEAN:
+        if not os.path.exists(path):
+            continue
+        rows = clean_rows(path, until)
+        first, last = rows[0][0], rows[-1][0]
+        for cut_at in range(first + 30, last - length - 12 + 1):
+            got = one_trial(rows, cut_at, length, **kw)
+            if got is None:
+                continue
+            trials += 1
+            alarms += got[0]
+    if not trials:
+        print("SKIP  gap_jump false alarms (no clean real track present)")
+        return
+    check(f"gap_jump: no false alarm on an honest {length} s outage",
+          alarms == 0, f"{alarms} of {trials} honest reacquisitions")
+
+
 def check_fgi_track():
     """Replays the real FGI recording: no distrust while it is clean, distrust once the
     spoofed position takes over, and the gaps fed as seconds without measurements."""
@@ -269,6 +294,7 @@ if __name__ == "__main__":
     check_allan_chain()
     check_time_push_through_gap()
     check_texbat_track()
+    check_gap_false_alarms()
     check_fgi_track()
     print()
     if failures:

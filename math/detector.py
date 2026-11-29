@@ -20,6 +20,26 @@ INIT_MIN = 6         # fewer than this left after dropping spikes: keep collecti
 GAP_RESET_S = 10    # blind seconds after which the clock state is no longer believed
 GAP_Z = 6.0         # reacquired clock further than this from the pre-gap prediction: jump
 GAP_HOLD_S = 60     # seconds the reacquisition check keeps reporting its result
+GAP_FREQ_TRIGGERS = False
+"""Whether a frequency residual on its own may raise gap_jump.
+
+It looked like the better half of the check: a receiver re-solving its clock bias moves the
+phase and leaves the frequency alone, so a frequency that changed across an outage has no
+innocent explanation. Measured, it is the worse half. gap_false_alarms.py cuts outages out
+of clean recordings and counts the alarms: the phase residual gives 0 in 230 honest
+reacquisitions, the frequency residual gives 2, both on the TEXBAT host clock, differing by
+4.6 ns/s against a sigma of 0.69 ns/s.
+
+The reason is the model, not the data. replay.py --calibrate fits q2 = 0 on that receiver
+(the Allan fit returns a negative number and it is clamped), and q2 = 0 asserts that the
+clock's frequency never wanders at all - so the filter's frequency variance keeps shrinking
+and any real wander reads as many sigmas. The frequency residual is only as good as q2, and
+on these recordings q2 is not resolved.
+
+So it is computed and reported, but does not fire. It costs nothing in detection: on the
+real TEXBAT ds3 time push the phase residual is +9.2 sigma on its own. Set to True once a
+recording lets us fit q2 honestly - the check it enables is the one a receiver quirk cannot
+fake."""
 CUSUM_H = 12.0      # operating point from experiments.py 5.2: 0.26 +/- 0.15 false alarms per
                     # day. The old default of 8 gave about 10 a day, so the number on the
                     # slide described a detector we were not running.
@@ -156,9 +176,10 @@ class Detector:
         a z-score, not a fixed threshold: the longer the outage, the larger a step has to be
         before we call it one.
 
-        Two residuals, because they fail differently: a receiver re-solving its clock bias
-        moves the phase and leaves the frequency alone, so the frequency residual is the
-        one a receiver quirk cannot produce. Either firing is enough.
+        Two residuals are computed, but only the phase one fires - see GAP_FREQ_TRIGGERS,
+        which has the measured reason. The frequency residual is reported because it says
+        what kind of attack this is: on TEXBAT ds3 the drift goes from -0.1 to +18 ns/s,
+        i.e. the spoofer keeps pulling after the step.
 
         The kept prediction is only ever taken from a clock state that was started and
         believed - the stash in step() is guarded by self.started - so a receiver that
@@ -183,7 +204,8 @@ class Detector:
         z_time = d_time / np.sqrt(P_pred[0, 0] + self.P[0, 0])
         z_freq = d_freq / np.sqrt(P_pred[1, 1] + self.P[1, 1])
 
-        self.gap_fired = bool(abs(z_time) > GAP_Z or abs(z_freq) > GAP_Z)
+        self.gap_fired = bool(abs(z_time) > GAP_Z
+                              or (GAP_FREQ_TRIGGERS and abs(z_freq) > GAP_Z))
         self.gap_offset = d_time
         self.gap_hold = GAP_HOLD_S
         return z_time, z_freq
