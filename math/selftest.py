@@ -6,8 +6,8 @@ Guards the five things that actually broke or could break silently:
   3. a sensor that cannot measure time or OSNMA does not crash and does not go green
      for the wrong reason (the phone sensor sends None for those fields);
   4. the Allan deviation chain still recovers the clock noise it was given;
-  5. a time push hidden inside a loss of lock is flagged by a time check, and an honest
-     reacquisition on the FGI recording is not.
+  5. a time push hidden inside a loss of lock is flagged by a time check (TEXBAT ds3 and
+     its synthetic twin), and an honest reacquisition on the FGI recording is not.
 
 Called by: you from the command line, before every merge into main.
 Calls: spoofmath, detector, numpy.
@@ -26,6 +26,12 @@ from spoofmath import allan_deviation, fit_q1_q2
 FGI_TRACK = os.path.join("..", "data", "processed", "gnss_track_fgi.csv")
 FGI_CLEAN_UNTIL = 95     # the receiver loses lock here and the spoofed position takes over
 FGI_SETTINGS = dict(osc="tcxo", sigma_ns=14, pos_jump_m=34, q=(1.483e-15, 8.550e-19))
+
+# Real TEXBAT ds3 run, the one the gap check was written for. Not in git either.
+TEXBAT_TRACK = os.path.join("..", "data", "processed", "gnss_track_texbat_ds3_259.csv")
+TEXBAT_CLEAN_UNTIL = 84      # the spoofer takes over here
+TEXBAT_BACK_S = 196          # first second with a fix after the 65 s outage
+TEXBAT_SETTINGS = dict(osc="tcxo", sigma_ns=4, pos_jump_m=28, q=(2.320e-16, 0.0))
 
 GAP_TRACK = "gnss_track_gap.csv"     # make_test_data.make_gap_track
 GAP_START_S = 120            # where the receiver loses lock in that track
@@ -162,6 +168,43 @@ def check_time_push_through_gap():
           f"verdict={blind['verdict']}, reasons={blind['reasons']}")
 
 
+def check_texbat_track():
+    """The real run the gap check exists for: TEXBAT ds3, 259 s of recording, 65 s without
+    a fix (seconds 131-195), and the clock comes back 1.26 us from where the model said it
+    would be, then drifts +18 ns/s against +0.1 ns/s before.
+
+    Two things are checked, and both of them failed at some point today: that the step is
+    called at all (the first sample after the outage is a -80 ms reconvergence epoch, which
+    least squares cannot absorb), and that the clean stretch is still quiet."""
+    if not os.path.exists(TEXBAT_TRACK):
+        print(f"SKIP  real TEXBAT ds3 track ({TEXBAT_TRACK} not present)")
+        return
+
+    det = Detector(osc=TEXBAT_SETTINGS["osc"], sector="energy",
+                   r_gnss=(TEXBAT_SETTINGS["sigma_ns"] * 1e-9) ** 2,
+                   pos_jump_m=TEXBAT_SETTINGS["pos_jump_m"], q=TEXBAT_SETTINGS["q"])
+    clean_bad, flagged_at, offset = 0, None, None
+    for second, row, _ in load_track(TEXBAT_TRACK):
+        r = det.step(row["time_error_s"], row["cn0_std"], row["pos_jump_m"], row["osnma_ok"])
+        if second < TEXBAT_CLEAN_UNTIL:
+            clean_bad += r["verdict"] != "trust"
+        elif "gap_jump" in r["reasons"] and flagged_at is None:
+            flagged_at, offset = second, r["gap_jump_s"]
+
+    check("TEXBAT: nothing fires on the clean stretch", clean_bad == 0,
+          f"{clean_bad} of {TEXBAT_CLEAN_UNTIL} seconds")
+    check("TEXBAT: the time push through the 65 s outage is flagged",
+          flagged_at is not None)
+    if flagged_at is None:
+        return
+    check("TEXBAT: flagged within 15 s of the fix returning",
+          flagged_at - TEXBAT_BACK_S <= 15, f"second {flagged_at}")
+    # 1.26 us measured against the model, and C reports 1.22 us against a fit on the first
+    # 60 s. Either way it is past the 1 us the energy sector is allowed.
+    check("TEXBAT: the reported step is about 1.2 us and past the energy tolerance",
+          offset is not None and 1.0e-6 < offset < 1.5e-6, f"gap_jump_s = {offset * 1e9:.0f} ns")
+
+
 def check_fgi_track():
     """Replays the real FGI recording: no distrust while it is clean, distrust once the
     spoofed position takes over, and the gaps fed as seconds without measurements."""
@@ -225,6 +268,7 @@ if __name__ == "__main__":
     check_sensor_without_time()
     check_allan_chain()
     check_time_push_through_gap()
+    check_texbat_track()
     check_fgi_track()
     print()
     if failures:

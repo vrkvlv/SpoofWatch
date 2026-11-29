@@ -14,6 +14,9 @@ Z_GATE = 6.0        # a single measurement further than this from the prediction
 GATE_GIVE_UP = 5    # after this many rejected in a row, the clock really did move: restart
 RELEASE_S = 60      # calm seconds needed to leave distrust (stops the verdict flapping)
 INIT_S = 10         # time measurements fitted with a straight line to start the clock state
+INIT_SPIKE_S = 1e-3  # a start-up sample this far from the window median is a reconvergence
+                     # spike, not the clock: dropped before the line is fitted
+INIT_MIN = 6         # fewer than this left after dropping spikes: keep collecting
 GAP_RESET_S = 10    # blind seconds after which the clock state is no longer believed
 GAP_Z = 6.0         # reacquired clock further than this from the pre-gap prediction: jump
 GAP_HOLD_S = 60     # seconds the reacquisition check keeps reporting its result
@@ -90,26 +93,43 @@ class Detector:
         started 7 sigma out and the first seven seconds read as an attack. Ten points make
         that one odd sample harmless.
 
+        Ten points averaged are not enough on their own, though: a receiver reacquiring
+        emits a single epoch tens of milliseconds out, and the TEXBAT ds3 259 s run has
+        exactly that as the FIRST sample after its 65 s outage (-80 ms at second 196).
+        Least squares does not survive an outlier six orders of magnitude past the noise -
+        it put the fitted clock 11 ms away from the truth and inflated the residual
+        variance so far that compare_across_gap could not call a 1.2 us step. So samples
+        further than INIT_SPIKE_S from the median of the window are dropped first, the way
+        replay.calibrate already does it, and the line is fitted to the rest at their own
+        epochs.
+
         Called by: step, until INIT_S measurements are in. Calls: numpy."""
         self.init_fixes.append(time_error)
         if len(self.init_fixes) < INIT_S:
             return
 
-        t = np.arange(len(self.init_fixes), dtype=float)
-        y = np.array(self.init_fixes)
+        t_all = np.arange(len(self.init_fixes), dtype=float)
+        y_all = np.array(self.init_fixes)
+        keep = np.abs(y_all - np.median(y_all)) < INIT_SPIKE_S
+        if keep.sum() < INIT_MIN:
+            # Too few sane samples to start from. Keep collecting instead of fitting
+            # something that would have to be unlearnt; a new gap clears the window anyway.
+            return
+        t, y = t_all[keep], y_all[keep]
         slope, intercept = np.polyfit(t, y, 1)
-        self.x = np.array([intercept + slope * t[-1], slope])
+        # the clock state belongs to this second, which is the last sample collected
+        self.x = np.array([intercept + slope * t_all[-1], slope])
 
         # scatter around the fitted line, floored at the measurement noise
         residual_var = max(float(np.var(y - (intercept + slope * t), ddof=2)), self.r_gnss)
-        n = len(t)
-        # Variance of the slope of a least-squares line through n points one second apart.
-        # The frequency noise of the clock over those n seconds is Q[1, 1]; the earlier
-        # version added Q[0, 0] here, which is a phase variance and on a receiver with a
-        # fitted q1 is ~1e-16, i.e. a starting frequency uncertainty of 15 ns/s. That made
-        # the clock state so vague that a 1.2 us step across a gap sat inside 1.3 sigma of
-        # the prediction and no comparison could ever flag it.
-        var_slope = residual_var * 12 / (n * (n * n - 1)) + self.Q[1, 1]
+        # Variance of the slope of a least-squares line, residual_var / sum((t - mean)^2).
+        # Written out rather than as 12/(n(n^2-1)) because dropped spikes leave the kept
+        # samples unevenly spaced. The frequency noise of the clock over the window is
+        # Q[1, 1]; the earlier version added Q[0, 0] here, which is a phase variance and on
+        # a receiver with a fitted q1 is ~1e-16, i.e. a starting frequency uncertainty of
+        # 15 ns/s. That made the clock state so vague that a 1.2 us step across a gap sat
+        # inside 1.3 sigma of the prediction and no comparison could ever flag it.
+        var_slope = residual_var / float(np.sum((t - t.mean()) ** 2)) + self.Q[1, 1]
         self.P = np.diag([residual_var, var_slope])
         self.P_before = self.P.copy()
         self.started = True

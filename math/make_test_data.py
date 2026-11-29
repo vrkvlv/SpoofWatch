@@ -52,7 +52,7 @@ def make_gnss_track(clean=1800, attack=1800, pull_ns=3.0, path="gnss_track.csv")
 
 
 def make_gap_track(clean=120, blind=65, after=60, step_ns=1220.0, pull_ns=17.0,
-                   path="gnss_track_gap.csv"):
+                   spike_ms=-80.0, path="gnss_track_gap.csv"):
     """Writes gnss_track_gap.csv: the attack that the one-second time checks cannot see.
 
     Shaped after the TEXBAT ds3 259 s run (results/real_data_metrics.md 3.1): clean, then
@@ -65,6 +65,12 @@ def make_gap_track(clean=120, blind=65, after=60, step_ns=1220.0, pull_ns=17.0,
     whatever fires here fires on the clock alone. That is the point of the file - the real
     run had a position jump to lean on, this one does not.
 
+    spike_ms reproduces the other half of the real run: its first sample after the outage
+    is a single epoch 80 ms out, the receiver reconverging. Least squares does not survive
+    that, and before start_clock dropped such samples the fitted clock landed 11 ms away
+    and no step could be called. Keep it here so that regression cannot come back on CI,
+    where the real track is not available.
+
     Called by: __main__. Calls: numpy, file write."""
     x, y = 0.0, 2e-9
     rows = []
@@ -76,13 +82,15 @@ def make_gap_track(clean=120, blind=65, after=60, step_ns=1220.0, pull_ns=17.0,
         meas = x + rng.normal(0, 20e-9)
         if s >= clean + blind:
             meas += (step_ns + (s - clean - blind) * pull_ns) * 1e-9
+        if s == clean + blind:
+            meas += spike_ms * 1e-3                  # one reconvergence epoch, way out
         rows.append((s, meas, 3.5, 0.4, -1))         # healthy C/N0 and position, no OSNMA
     np.savetxt(path, rows, fmt=["%d", "%.12e", "%.3f", "%.3f", "%d"],
                delimiter=",", header="second,time_error_s,cn0_std,pos_jump_m,osnma_ok",
                comments="")
     print(f"wrote {path}: {len(rows)} rows over {clean + blind + after} s "
-          f"({blind} s without a fix from second {clean}, "
-          f"then {step_ns:.0f} ns off the model and {pull_ns:.0f} ns/s)")
+          f"({blind} s without a fix from second {clean}, then a {spike_ms:.0f} ms "
+          f"reconvergence epoch, {step_ns:.0f} ns off the model and {pull_ns:.0f} ns/s)")
 
 
 if __name__ == "__main__":
