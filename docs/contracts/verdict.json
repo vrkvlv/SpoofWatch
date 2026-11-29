@@ -28,14 +28,14 @@
     "lat": 60.18226,
     "lon": 24.82844,
     "updated_at": "2026-11-29T10:15:02+00:00",
-    "time_error_s": 8.0374e-3,
+    "time_error_s": 8.0297e-3,
     "osnma_ok": null,
-    "z": 4.71,
-    "p_attack": 0.98,
-    "verdict": "distrust",
-    "reasons": ["position_jump", "cusum_alarm"],
-    "holdover_min": 10.2,
-    "checks_used": ["cn0_uniform", "position_jump", "cusum_alarm"],
-    "gap_jump_s": null
+    "z": -0.13,
+    "p_attack": 0.3774,
+    "verdict": "suspect",
+    "reasons": ["position_jump"],
+    "holdover_min": null,
+    "checks_used": ["time_jump", "cn0_uniform", "position_jump", "cusum_alarm", "gap_jump"],
+    "gap_jump_s": -1.889e-7
   }
 }
