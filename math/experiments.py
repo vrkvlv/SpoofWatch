@@ -1,9 +1,11 @@
-"""Experiments on simulated data: holdover N95, its validation, CUSUM detection, ROC, fusion."""
+"""Experiments on simulated data: holdover N95, its validation, CUSUM detection, ROC,
+the step detectable across a loss of lock, fusion."""
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from spoofmath import *          # noqa: F403 - this is a scratch-pad script
+from detector import GAP_Z, INIT_S      # thresholds the detector actually runs with
 
 rng = np.random.default_rng(1)
 
@@ -225,6 +227,63 @@ ax2.set_title(f"Sensitivity at h = {H_OP} (<= 1 false alarm/day)")
 ax2.legend(); ax2.grid(alpha=.3, which="both")
 plt.tight_layout(); plt.savefig("roc_cusum.png", dpi=130)
 
+# 5.5 What a step across a loss of lock has to be before we can call it one.
+# Detector.compare_across_gap tests the remeasured clock against the kept prediction at
+# GAP_Z sigma, and that sigma grows with the outage - mostly through the frequency error,
+# which is why how long the filter had been running before the outage matters as much as
+# the outage itself. Two columns per gap: after an hour of trusted GNSS, and the worst case
+# of an outage right after a restart, when the frequency is known only from the INIT_S
+# samples start_clock fitted. Quote these instead of a bare "we catch time jumps".
+print()
+print(f"== 5.5 smallest time step detectable across a loss of lock (at {GAP_Z} sigma) ==")
+GAPS_S = (10, 65, 300)
+WARM_S = 3600
+CLOCKS = {
+    "ocxo (catalogue)":       (OSCILLATORS["ocxo"]["q1"], OSCILLATORS["ocxo"]["q2"], 20e-9),
+    "tcxo (catalogue)":       (OSCILLATORS["tcxo"]["q1"], OSCILLATORS["tcxo"]["q2"], 20e-9),
+    "TEXBAT ds3 host clock":  (2.320e-16, 0.0, 4e-9),       # replay.py --calibrate 60
+    "FGI TG_SFMC host clock": (1.483e-15, 8.550e-19, 14e-9),
+}
+
+
+def fresh_fit_P(F, Q, sigma):
+    """Covariance Detector.start_clock leaves behind: a line through INIT_S samples."""
+    return np.diag([sigma ** 2,
+                    sigma ** 2 * 12 / (INIT_S * (INIT_S ** 2 - 1)) + Q[1, 1]])
+
+
+def smallest_step(q1, q2, sigma, gap, warm_s):
+    """GAP_Z sigma of the prediction carried across `gap` seconds, after `warm_s` seconds
+    of GNSS updates. warm_s = 0 means the outage starts right after a restart."""
+    F, Q = clock_model("ocxo", q=(q1, q2))
+    P = fresh_fit_P(F, Q, sigma)
+    x, y = 0.0, 2e-9
+    for _ in range(warm_s):                     # the filter settling on a clean clock
+        y += rng.normal(0, np.sqrt(q2))
+        x += y + rng.normal(0, np.sqrt(q1))
+        _, P, _ = kalman_step(np.array([x, y]), P, x + rng.normal(0, sigma),
+                              F, Q, R=sigma ** 2)
+    P_fit = fresh_fit_P(F, Q, sigma)
+    for _ in range(gap):
+        P = F @ P @ F.T + Q
+    return GAP_Z * np.sqrt(P[0, 0] + P_fit[0, 0])
+
+
+print(f"{'clock':26s}" + "".join(f"{g:>12d} s gap" for g in GAPS_S))
+for name, (q1, q2, sigma) in CLOCKS.items():
+    cells = []
+    for gap in GAPS_S:
+        warm = smallest_step(q1, q2, sigma, gap, WARM_S)
+        cold = smallest_step(q1, q2, sigma, gap, 0)
+        cells.append(f"{warm * 1e9:7.0f} /{cold * 1e9:6.0f} ns")
+    print(f"{name:26s}" + "".join(cells))
+print(f"warm = after {WARM_S // 60} min of trusted GNSS, cold = outage right after a restart")
+print(f"energy tolerance is {TOLERANCE['energy'] * 1e6:.0f} us. A substation OCXO with GNSS")
+print("running resolves ~0.12 us across an outage of any length, because what the model")
+print("loses over the gap is frequency and after an hour it knows the frequency well. The")
+print("host clock of a software receiver is 6-30 times worse, i.e. at or above the")
+print("tolerance itself: on those recordings we can only call a step of about a microsecond.")
+
 # 6. Fusion example
 print("\n== Attack probability ==")
 cases = {
@@ -232,6 +291,12 @@ cases = {
     "only C/N0":     dict(osnma_fail=False, cn0_uniform=True,  position_jump=False, cusum_alarm=False),
     "OSNMA + CUSUM": dict(osnma_fail=True,  cn0_uniform=False, position_jump=False, cusum_alarm=True),
     "all fired":     dict(osnma_fail=True,  cn0_uniform=True,  position_jump=True,  cusum_alarm=True),
+    # the TEXBAT ds3 shape: the only thing that saw the attack is the clock coming back
+    # from a loss of lock somewhere else than predicted
+    "only gap_jump": dict(gap_jump=True),
+    "gap + position": dict(gap_jump=True, position_jump=True),
 }
 for name, c in cases.items():
-    print(f"{name:14s} P(attack) = {attack_probability(c):.4f}")
+    print(f"{name:15s} P(attack) = {attack_probability(c):.4f}")
+print("a lone gap_jump reaches suspect (0.30), not distrust (0.90): a clock that returns")
+print("somewhere else than predicted needs a second check to agree - see LIMITS.md 7")

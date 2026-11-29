@@ -70,6 +70,20 @@ CHECKS = {
     "cn0_uniform":   (0.80, 0.05),
     "position_jump": (0.60, 0.01),
     "cusum_alarm":   (0.95, 0.002),
+    "gap_jump":      (0.75, 0.015),   # the clock came back from a loss of lock somewhere
+                                      # else than the model predicted. P(clean) is the only
+                                      # weight in this table with a number behind it:
+                                      # gap_false_alarms.py cuts outages out of clean real
+                                      # recordings and counts the alarms, 0 in 1727 honest
+                                      # reacquisitions, whose 95% upper bound is 0.17%. We
+                                      # use 1.5%, an order of magnitude more pessimistic,
+                                      # because a receiver is allowed to re-solve
+                                      # its clock bias on reacquisition and ours may simply
+                                      # be a polite one. The pair is also a deliberate
+                                      # threshold choice: a lone gap_jump gives p = 0.3356,
+                                      # i.e. suspect - a clock that returns somewhere else
+                                      # than predicted is worth an operator's attention by
+                                      # itself, while distrust still needs a second check.
 }
 
 

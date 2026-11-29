@@ -29,6 +29,9 @@ from spoofmath import allan_deviation, fit_q1_q2
 ADEV_TAUS = (8, 16, 32, 64)   # below tau = 8 s the Allan deviation of this data is dominated
                               # by measurement noise, which the two-parameter clock model
                               # (q1/tau + q2*tau/3) cannot represent - fitting there inflates q1
+CONSISTENCY_WARM_S = 40       # z scores before this are start-up, not steady state
+SCALE_GRID_R = np.logspace(-2, 1, 13)    # how far off R and Q from --calibrate may be
+SCALE_GRID_Q = np.logspace(-3, 1, 17)
 
 COLUMNS = ("second", "time_error_s", "cn0_std", "pos_jump_m", "osnma_ok")
 BLIND_ROW = {"time_error_s": None, "cn0_std": None, "pos_jump_m": None, "osnma_ok": None}
@@ -84,8 +87,87 @@ def calibrate(path, clean_until):
     print("suggested flags:")
     print(f"  --sigma-ns {sigma_s * 1e9:.0f} --pos-jump-m {max(10, 3 * pos.max()):.0f} "
           f"--q1 {q1:.3e} --q2 {q2:.3e}")
+
+    # Does the filter these numbers describe actually fit this receiver? A consistent one
+    # has white, unit-variance innovations; see fit_consistency for why ours does not.
+    raw_std, raw_lag1, n = innovation_stats(path, clean_until - 1, osc="tcxo",
+                                            r_gnss=sigma_s ** 2, q=(q1, q2))
+    print()
+    print(f"filter consistency on those flags: std(z) = {raw_std:.3f} (want 1.0), "
+          f"lag-1 = {raw_lag1:+.3f} (want 0), over {n} s")
+    best = fit_consistency(path, clean_until - 1, sigma_s, (q1, q2))
+    if best:
+        _, s_r, s_q, std, lag1, _ = best
+        print(f"corrected flags (R x{s_r:.3g}, Q x{s_q:.3g} -> std(z) = {std:.3f}, "
+              f"lag-1 = {lag1:+.3f}):")
+        print(f"  --sigma-ns {sigma_s * 1e9 * np.sqrt(s_r):.1f} "
+              f"--pos-jump-m {max(10, 3 * pos.max()):.0f} "
+              f"--q1 {q1 * s_q:.3e} --q2 {q2 * s_q:.3e}")
+        print("CUSUM feeds on z, so these are the flags the thresholds in detector.py were")
+        print("meant for. The uncorrected pair is safe but blunt: fewer false alarms, and a")
+        print("time attack has to be about 1/std(z) times larger before it is seen.")
     print("note: in a software-receiver recording this clock is the host machine's, not a")
     print("substation oscillator. Use it for detection metrics, not as a substation N95.")
+
+
+def innovation_stats(path, until, warm_s=None, **kw):
+    """Standard deviation and lag-1 autocorrelation of the filter's own z scores over a
+    clean stretch. A correctly specified Kalman filter produces white, unit-variance
+    innovations; these two numbers say how far from that we are on a real receiver.
+    Called by: fit_consistency, roc_real, calibrate. Calls: detector, load_track."""
+    from detector import Detector
+    det = Detector(sector="energy", **kw)
+    zs, seconds = [], []
+    for second, row, _ in load_track(path):
+        if second > until:
+            break
+        r = det.step(row["time_error_s"], row["cn0_std"], row["pos_jump_m"], row["osnma_ok"])
+        if r["z"] is not None:
+            zs.append(r["z"])
+            seconds.append(second)
+    # Short clean stretches cannot spare 40 s of warm-up; TEXBAT ds3 has 84 s in total.
+    warm = CONSISTENCY_WARM_S if warm_s is None else warm_s
+    warm = min(warm, max(15, (until + 1) // 3))
+    z = np.array(zs)[np.array(seconds) >= warm]
+    if len(z) < 20:
+        return float("nan"), float("nan"), 0
+    return float(z.std()), float(np.corrcoef(z[:-1], z[1:])[0, 1]), len(z)
+
+
+def fit_consistency(path, until, sigma_s, q, osc="tcxo"):
+    """Scales R and Q so that the filter's innovations come out white and unit-variance.
+
+    Why this is needed, measured on all three of C's recordings: with R and Q straight from
+    --calibrate, z has standard deviation 0.23-0.46 instead of 1 and lag-1 autocorrelation
+    around -0.3. The filter believes it is three times more uncertain than it is. That costs
+    us twice: z is a number the operator sees ("clock surprise in sigmas", verdict.json), and
+    CUSUM feeds on z, so the whole time-attack detector runs three times less sensitive than
+    the thresholds say. The sign is the safe one - fewer false alarms than advertised - but
+    the sensitivity on the slide then belongs to a filter we are not running.
+
+    Where it comes from: --calibrate takes the measurement noise from second differences,
+    whose variance is 6R plus the clock's own wander, so it overstates R; and q1 from an
+    Allan fit at tau >= 8 s, which on these recordings is dominated by the same wander. Both
+    end up too large, and the innovation variance is the sum of the two.
+
+    The fix is a coarse grid over the two scale factors, scoring |std(z) - 1| + |lag-1|.
+    Scaling R and Q by the SAME factor would leave the Kalman gain, and so every state
+    estimate, untouched and only rescale z; letting them move separately also corrects the
+    gain, which is what the negative autocorrelation is complaining about.
+
+    Called by: calibrate. Calls: innovation_stats."""
+    best = None
+    for s_r in SCALE_GRID_R:
+        for s_q in SCALE_GRID_Q:
+            std, lag1, n = innovation_stats(path, until, osc=osc,
+                                            r_gnss=(sigma_s ** 2) * s_r,
+                                            q=(q[0] * s_q, q[1] * s_q))
+            if not np.isfinite(std) or std <= 0:
+                continue
+            score = abs(std - 1.0) + abs(lag1)
+            if best is None or score < best[0]:
+                best = (score, s_r, s_q, std, lag1, n)
+    return best
 
 
 def fit_clock(path, clean_until):
@@ -112,12 +194,17 @@ def replay(path, osc, sector, attack_start=None, verbose=False, **thresholds):
     Called by: __main__. Calls: load_track, Detector.step, siem_alert."""
     det = Detector(osc=osc, sector=sector, **{k: v for k, v in thresholds.items() if v})
     counts, blind, first_alarm, first_distrust = {}, 0, None, None
-    holdovers, alarm_example = [], None
+    holdovers, alarm_example, gaps = [], None, []
 
     for second, row, is_blind in load_track(path):
         blind += is_blind
+        pending = det.gap_pred is not None
         result = det.step(row["time_error_s"], row["cn0_std"],
                           row["pos_jump_m"], row["osnma_ok"])
+        if pending and det.gap_pred is None and det.gap_hold:
+            # the clock has been measured again and compared with what the model predicted
+            gaps.append((second, det.gap_s, result["gap_jump_s"],
+                         "gap_jump" in result["reasons"]))
         counts[result["verdict"]] = counts.get(result["verdict"], 0) + 1
         if result["holdover_min"] is not None:
             holdovers.append(result["holdover_min"])
@@ -143,6 +230,10 @@ def replay(path, osc, sector, attack_start=None, verbose=False, **thresholds):
               f"min {min(holdovers):.1f} min, max {max(holdovers):.1f} min")
     else:
         print("holdover: never reported (clock state never settled long enough)")
+    for second, gap_s, offset, fired in gaps:
+        print(f"clock remeasured at second {second} after {gap_s} s without a trusted fix: "
+              f"{offset * 1e9:+.0f} ns from the model -> "
+              f"{'TIME JUMP' if fired else 'consistent, no alarm'}")
     if alarm_example:
         print(f"first SIEM alert: {alarm_example}")
 
