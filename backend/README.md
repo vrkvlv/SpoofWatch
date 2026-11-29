@@ -126,6 +126,8 @@ python -m pytest -v backend/tests/test_api.py
 ```
 
 ---
+### Wazuh SIEM proof
+
 ![Wazuh SIEM Level 12 Alert Proof](docs/wazuh_alert_proof.png)
 
 Verified indexed alert in `wazuh-alerts-4.x-2026.11.29` (`id: 1795948159.241`, `decoder.name: json`, `rule.id: 100502`, `rule.level: 12`):
