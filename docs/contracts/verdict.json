@@ -19,7 +19,8 @@
     "reasons":      { "type": "array", "items": { "type": "string", "enum": ["time_jump", "osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm", "gap_jump", "no_data"] }, "description": "checks that fired this second" },
     "holdover_min": { "type": ["number", "null"], "description": "min, N95 holdover on the local clock; only when verdict = distrust and after 60 s of trusted time, else null" },
     "checks_used":  { "type": "array", "items": { "type": "string", "enum": ["time_jump", "osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm", "gap_jump"] }, "description": "checks that had data this second. UI: a check NOT in this list is 'no data', never 'passed'. gap_jump is the exception to 'this second': it answers for the 60 s after the receiver came back from a loss of lock, and a second whose only entry is gap_jump measured nothing itself - it also carries no_data" },
-    "gap_jump_s":   { "type": ["number", "null"], "description": "s, signed step of the clock across the last loss of lock (measured minus what the clock model predicted through it); null outside the 60 s after a reacquisition. |gap_jump_s| above the sector tolerance (1 us energy, 1.5 us telecom) means the time being served is already out of budget, whatever p_attack says" }
+    "gap_jump_s":   { "type": ["number", "null"], "description": "s, signed step of the clock across the last loss of lock (measured minus what the clock model predicted through it); null outside the 60 s after a reacquisition. |gap_jump_s| above the sector tolerance (1 us energy, 1.5 us telecom) means the time being served is already out of budget, whatever p_attack says" },
+    "osc":          { "type": "string", "enum": ["tcxo", "ocxo", "rubidium"], "description": "local oscillator model the detector assumed for this site (Detector(osc=...)); N95 holdover depends on it. Backend default is ocxo when the measurement does not send osc" }
   },
   "example": {
     "site_id": "substation-kyiv-01",
@@ -36,6 +37,7 @@
     "reasons": ["position_jump"],
     "holdover_min": null,
     "checks_used": ["time_jump", "cn0_uniform", "position_jump", "cusum_alarm", "gap_jump"],
-    "gap_jump_s": -1.889e-7
+    "gap_jump_s": -1.889e-7,
+    "osc": "tcxo"
   }
 }
