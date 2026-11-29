@@ -74,10 +74,10 @@ CHECKS = {
                                       # else than the model predicted. P(clean) is the only
                                       # weight in this table with a number behind it:
                                       # gap_false_alarms.py cuts outages out of clean real
-                                      # recordings and counts the alarms, 0 in 230 honest
-                                      # reacquisitions, whose 95% upper bound is 1.3%. We
-                                      # use 1.5%, i.e. the pessimistic end of what the data
-                                      # allows, because a receiver is allowed to re-solve
+                                      # recordings and counts the alarms, 0 in 1727 honest
+                                      # reacquisitions, whose 95% upper bound is 0.17%. We
+                                      # use 1.5%, an order of magnitude more pessimistic,
+                                      # because a receiver is allowed to re-solve
                                       # its clock bias on reacquisition and ours may simply
                                       # be a polite one. The pair is also a deliberate
                                       # threshold choice: a lone gap_jump gives p = 0.3356,
