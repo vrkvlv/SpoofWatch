@@ -16,7 +16,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
     datasetRef: `FGI-SpoofRepo · ${REAL_TG_SFMC_RESULTS.scenarioCode} (${REAL_TG_SFMC_RESULTS.fileName}, ${REAL_TG_SFMC_RESULTS.totalSec} s)`,
     bands: REAL_TG_SFMC_RESULTS.bands,
     durationSec: REAL_TG_SFMC_RESULTS.totalSec,
-    description: `Реальний запис синхронного спуфінгу позиції (не часу): стрибок позиції ${REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} м (макс ${REAL_TG_SFMC_RESULTS.posJumpAttackMaxM} м, поріг ${REAL_TG_SFMC_RESULTS.posJumpThresholdM} м), C/N₀ std ${REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz} → ${REAL_TG_SFMC_RESULTS.cn0StdAttackDbHz} dB-Hz, тривога за ${REAL_TG_SFMC_RESULTS.timeToAlarmSec} с (${REAL_TG_SFMC_RESULTS.attackDistrustSec}/${REAL_TG_SFMC_RESULTS.attackDistrustSec} с). OSNMA у записі відсутній (no data).`,
+    description: `Реальний запис синхронного спуфінгу позиції (не часу): 95/95 чистих с trust (0 хибних), вся атака (${REAL_TG_SFMC_RESULTS.attackSuspectSec} с) — suspect за причиною position_jump (${REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} м, макс ${REAL_TG_SFMC_RESULTS.posJumpAttackMaxM} м, поріг ${REAL_TG_SFMC_RESULTS.posJumpThresholdM} м). OSNMA — no data, N₉₅ не беремо.`,
     targetRegion: 'Kyiv Infrastructure Cluster (Replay)',
     primarySiteId: 'substation-kyiv-01',
     isRealReplay: true,
@@ -217,7 +217,7 @@ export function buildScenarioStage1(
         reasons: [
           {
             code: 'NO_DATA',
-            label: `No GNSS Fix · Blind Seconds (t = ${REAL_TG_SFMC_RESULTS.attackStartSec}–${REAL_TG_SFMC_RESULTS.firstDistrustSec - 1} s, ${REAL_TG_SFMC_RESULTS.blindSuspectSec} s total)`,
+            label: `No GNSS Fix · Blind Seconds (t = ${REAL_TG_SFMC_RESULTS.attackStartSec}–${REAL_TG_SFMC_RESULTS.firstFixAfterGapSec - 1} s, ${REAL_TG_SFMC_RESULTS.blindSuspectSec} s total)`,
             passed: false,
           },
           {
@@ -374,16 +374,16 @@ export function buildScenarioStage2(
     };
   }
 
-  // Real FGI TG_SFMC Stage 2 (t = 106..346 s) — 100% faithful to results/before_after.md!
+  // Real FGI TG_SFMC Stage 2 (t = 106..346 s) — PR #18 honest verdict: suspect (position_jump, p = 0.3774)
   return {
     updatedSites: {
       'substation-kyiv-01': {
-        status: 'untrusted',
-        verdict: 'do_not_trust',
-        attack_probability: REAL_TG_SFMC_RESULTS.attackComputedP,
+        status: 'suspicious',
+        verdict: 'suspicious',
+        attack_probability: REAL_TG_SFMC_RESULTS.attackPositionOnlyP,
         attack_probability_ci: 0.02,
         osnma_authenticated: undefined,
-        hardware_holdover_active: true,
+        hardware_holdover_active: false,
         holdover_measured: false,
         checks_used: [...REAL_TG_SFMC_RESULTS.checksUsedInTrack],
         reasons: [
@@ -395,13 +395,8 @@ export function buildScenarioStage2(
             passed: false,
           },
           {
-            code: 'CUSUM_ALARM',
-            label: `CUSUM Alarm (verdict: distrust · replay.py)`,
-            passed: false,
-          },
-          {
             code: 'CN0_UNIFORM_OK',
-            label: `C/N₀ Spread ${REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz} → ${REAL_TG_SFMC_RESULTS.cn0StdAttackDbHz} dB-Hz (above uniform threshold)`,
+            label: `C/N₀ Spread ${REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz} → ${REAL_TG_SFMC_RESULTS.cn0StdAttackDbHz} dB-Hz (nominal)`,
             value: REAL_TG_SFMC_RESULTS.cn0StdAttackDbHz,
             unit: 'dB-Hz',
             passed: true,
@@ -414,7 +409,7 @@ export function buildScenarioStage2(
         ],
         n95_minutes: null,
         n95_uncertainty_minutes: 0,
-        recommendation: `TG_SFMC (${REAL_TG_SFMC_RESULTS.fileName}): DISTRUST in ${REAL_TG_SFMC_RESULTS.timeToAlarmSec} s (${REAL_TG_SFMC_RESULTS.attackDistrustSec}/${REAL_TG_SFMC_RESULTS.attackDistrustSec} s). Position jumped ${REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} m (max ${REAL_TG_SFMC_RESULTS.posJumpAttackMaxM} m); clock drift unchanged.`,
+        recommendation: `TG_SFMC (${REAL_TG_SFMC_RESULTS.fileName}): SUSPECT (position_jump ${REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} m, max ${REAL_TG_SFMC_RESULTS.posJumpAttackMaxM} m · ${REAL_TG_SFMC_RESULTS.attackSuspectSec} s). Clock drift unchanged; distrust requires a second check (time push or OSNMA).`,
         updated_at: nowIso,
       },
     },
@@ -425,21 +420,21 @@ export function buildScenarioStage2(
         site_name: 'Kyiv 330kV Substation #01',
         operator: 'Ukrenergo Central Grid',
         ts: nowIso,
-        severity: 'critical',
-        status: 'untrusted',
-        summary: `TG_SFMC (${REAL_TG_SFMC_RESULTS.fileName}): DISTRUST in ${REAL_TG_SFMC_RESULTS.timeToAlarmSec} s · pos_jump ${REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} m (max ${REAL_TG_SFMC_RESULTS.posJumpAttackMaxM} m), cn0_std ${REAL_TG_SFMC_RESULTS.cn0StdAttackDbHz} dB-Hz · OSNMA no data`,
-        attack_probability: REAL_TG_SFMC_RESULTS.attackComputedP,
+        severity: 'warning',
+        status: 'suspicious',
+        summary: `TG_SFMC (${REAL_TG_SFMC_RESULTS.fileName}): SUSPECT · position_jump ${REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} m (max ${REAL_TG_SFMC_RESULTS.posJumpAttackMaxM} m) · 0/95 FAR · OSNMA no data`,
+        attack_probability: REAL_TG_SFMC_RESULTS.attackPositionOnlyP,
         n95_minutes: null,
         osnma_status: 'NO_DATA',
         siem_forwarded: true,
       },
     ],
     attackZone: {
-      id: 'zone-kyiv-untrusted',
-      label: `FGI ${REAL_TG_SFMC_RESULTS.scenarioCode} · Real Replay Position Spoofing (${REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} m jump)`,
+      id: 'zone-kyiv-suspect',
+      label: `FGI ${REAL_TG_SFMC_RESULTS.scenarioCode} · Position Spoofing (${REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} m jump · SUSPECT)`,
       center: [50.451, 30.488],
       radiusMeters: 21000,
-      severity: 'untrusted',
+      severity: 'suspicious',
       affectedOperators: 1,
       scenarioName: `FGI ${REAL_TG_SFMC_RESULTS.scenarioCode} (${REAL_TG_SFMC_RESULTS.fileName})`,
     },

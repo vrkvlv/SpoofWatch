@@ -250,7 +250,7 @@ export function App() {
       summary:
         'Scenario reset: Galileo OSNMA cryptographic tags nominal across all 8 nodes',
       attack_probability: 0.02,
-      n95_minutes: 18.5,
+      n95_minutes: null,
       osnma_status: 'OK',
       siem_forwarded: false,
     };

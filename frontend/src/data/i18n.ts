@@ -58,7 +58,7 @@ export const UI_COPY = {
     leftTelemetryTitle: 'Інспектор вузлів',
     leftTelemetryDesc:
       'Оберіть підстанцію, базову станцію 5G або порт, щоб перевірити довіру до GNSS-часу та запас автономної роботи N₉₅.',
-    metricAttackProb: 'Ймовірність атаки P(attack)',
+    metricAttackProb: 'Ймовірність атаки',
     metricHoldover: 'Автономний запас N₉₅',
     metricHoldoverSub: (tol: string) => `95% довірчий інтервал до межі ${tol} мкс`,
     metricClockOffset: 'Зсув шкали часу Δt',
@@ -157,7 +157,7 @@ export const UI_COPY = {
     leftTelemetryTitle: 'Infrastructure Nodes',
     leftTelemetryDesc:
       'Select a substation, 5G grandmaster, or port terminal to inspect real-time GNSS trust and N₉₅ autonomous holdover reserve.',
-    metricAttackProb: 'Attack Probability P(attack)',
+    metricAttackProb: 'Attack Probability',
     metricHoldover: 'Autonomous Holdover N₉₅',
     metricHoldoverSub: (tol: string) => `95% CI until ${tol} µs tolerance breach`,
     metricClockOffset: 'Clock Offset Δt',

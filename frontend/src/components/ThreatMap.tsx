@@ -523,7 +523,7 @@ export const ThreatMap: React.FC<ThreatMapProps> = ({
                         {site.osnma_authenticated === undefined
                           ? 'NO DATA'
                           : site.osnma_authenticated
-                          ? 'VALID ✓'
+                          ? 'OK (тест)'
                           : 'FAIL ✗'}
                       </span>
                     </button>
@@ -548,9 +548,9 @@ export const ThreatMap: React.FC<ThreatMapProps> = ({
 
               <div className="mb-2.5 grid grid-cols-2 gap-1.5 font-mono text-[10.5px]">
                 <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5">
-                  <div className="text-[9.5px] text-[#9E95B3]">Тривога</div>
-                  <div className="font-bold text-[#10B981]">
-                    {REAL_TG_SFMC_RESULTS.timeToAlarmSec} с · {REAL_TG_SFMC_RESULTS.attackDistrustSec}/{REAL_TG_SFMC_RESULTS.attackDistrustSec}
+                  <div className="text-[9.5px] text-[#9E95B3]">Вердикт FGI</div>
+                  <div className="font-bold text-[#F59E0B]">
+                    {REAL_TG_SFMC_RESULTS.attackSuspectSec} с suspect
                   </div>
                 </div>
                 <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5">

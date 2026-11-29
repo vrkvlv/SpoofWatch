@@ -328,9 +328,9 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
                 </div>
                 {(
                   [
-                    { id: 'conservative', title: 'Строгий (≤ 0.1 FAR/d)', meta: 'TPR 94.8%' },
-                    { id: 'balanced', title: 'Оптимальний SOC', meta: 'TPR 98.6%' },
-                    { id: 'sensitive', title: 'Ранній CUSUM', meta: 'TPR 99.7%' },
+                    { id: 'conservative', title: 'Консервативний', meta: 'cusum_h = 12' },
+                    { id: 'balanced', title: 'Штатний (PR #18)', meta: '0.26 FAR/d' },
+                    { id: 'sensitive', title: 'Підвищений', meta: 'гейт 6σ' },
                   ] as const
                 ).map((opt) => (
                   <button

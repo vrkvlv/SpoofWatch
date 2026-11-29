@@ -40,6 +40,7 @@ export interface SiteTelemetry {
   checks_used?: string[];
   holdover_measured?: boolean;
   osc?: 'tcxo' | 'ocxo' | 'rubidium' | string;
+  gap_jump_s?: number | null;
   reasons: DetectionReason[];
   n95_minutes: number | null;
   n95_uncertainty_minutes: number;

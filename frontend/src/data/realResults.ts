@@ -1,7 +1,11 @@
 /**
- * Single source of truth for real measured replay metrics from `results/before_after.md`.
+ * Single source of truth for real measured replay metrics (`results/before_after.md` + PR #18 `math/detector.py`).
  * Recording: FGI-SpoofRepo `TG_SFMC` (`TGS_L1_E1.dat`), GPS L1 C/A + Galileo E1, 347 s.
- * Pipeline: gnss-sdr 0.0.22 -> data/pipeline/fgi_to_track.py -> math/replay.py
+ * Honest result after PR #18 artifact fix:
+ * - 95/95 clean seconds -> `trust` (0 false alarms)
+ * - 25 blind seconds -> `suspect` (`no_data`)
+ * - 227 attack seconds with fix -> `suspect` (`position_jump`, p = 0.3774);
+ *   `distrust` is unreachable from a single check without time push or OSNMA.
  */
 export const REAL_TG_SFMC_RESULTS = {
   scenarioCode: 'TG_SFMC',
@@ -12,11 +16,10 @@ export const REAL_TG_SFMC_RESULTS = {
   totalSec: 347,
   cleanSec: 95,
   blindSuspectSec: 25,
-  attackDistrustSec: 227,
+  attackSuspectSec: 227,
   falseAlarmsClean: 0,
   attackStartSec: 95,
-  firstDistrustSec: 106,
-  timeToAlarmSec: 11,
+  firstFixAfterGapSec: 106,
   posJumpThresholdM: 34,
   posJumpCleanMedianM: 7.9,
   posJumpCleanMaxM: 11.5,
@@ -25,10 +28,12 @@ export const REAL_TG_SFMC_RESULTS = {
   cn0StdCleanDbHz: 5.54,
   cn0StdAttackDbHz: 3.55,
   clockDriftPpm: -1.532,
+  cusumH: 12,
+  modelFarPerDay: '0.26 / добу',
   osnmaChecked: false,
   isPositionSpoofOnly: true,
-  checksUsedInTrack: ['cn0_uniform', 'position_jump', 'cusum_alarm'] as string[],
-  // Exact outputs from math/detector.py Detector.step():
+  checksUsedInTrack: ['time_jump', 'cn0_uniform', 'position_jump', 'cusum_alarm'] as string[],
+  // Exact outputs from math/detector.py Detector.step() (PR #18):
   noDataPriorP: 0.01,
-  attackComputedP: 0.9838,
+  attackPositionOnlyP: 0.3774,
 } as const;

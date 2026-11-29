@@ -34,18 +34,20 @@ export interface BackendVerdictRecord {
   holdover_min?: number | null;
   checks_used?: string[];
   osc?: 'tcxo' | 'ocxo' | 'rubidium' | string;
+  gap_jump_s?: number | null;
 }
 
 const REASON_LABELS: Record<string, string> = {
   osnma_fail: 'Galileo OSNMA ✗ (Signature Fail)',
   time_jump: 'Time Jump Gate (> 6σ Residual)',
+  gap_jump: 'Post-Gap Clock Jump',
   cn0_uniform: 'C/N₀ Uniformity Anomaly',
   position_jump: `Static Position Jump (> ${REAL_TG_SFMC_RESULTS.posJumpThresholdM} m)`,
   cusum_alarm: 'CUSUM Clock Drift Alarm',
   no_data: 'No GNSS Fix (Blind Seconds)',
 };
 
-const ALL_CHECKS = ['osnma_fail', 'time_jump', 'cn0_uniform', 'position_jump', 'cusum_alarm'] as const;
+const ALL_CHECKS = ['osnma_fail', 'time_jump', 'gap_jump', 'cn0_uniform', 'position_jump', 'cusum_alarm'] as const;
 
 function mapBackendSector(sector?: string): { type: SiteType; standard: string; tolUs: number } {
   if (sector === 'telecom') {
@@ -118,9 +120,11 @@ export function adaptBackendSite(rec: BackendVerdictRecord): SiteTelemetry {
     if (usedSet.has(chk) && !firedSet.has(chk)) {
       const passLabel =
         chk === 'osnma_fail'
-          ? 'Galileo OSNMA ✓'
+          ? 'Galileo OSNMA (тест OK)'
           : chk === 'time_jump'
           ? 'Time Residual < 6σ ✓'
+          : chk === 'gap_jump'
+          ? 'Post-Gap Clock Continuous ✓'
           : chk === 'cn0_uniform'
           ? 'C/N₀ Spread Nominal ✓'
           : chk === 'position_jump'
@@ -152,6 +156,20 @@ export function adaptBackendSite(rec: BackendVerdictRecord): SiteTelemetry {
       label: `Kalman z = ${rec.z.toFixed(2)}σ`,
       value: rec.z,
       passed: Math.abs(rec.z) < 3.0,
+    });
+  }
+  if (rec.gap_jump_s !== null && rec.gap_jump_s !== undefined) {
+    const absS = Math.abs(rec.gap_jump_s);
+    const formatted =
+      absS >= 1e-3
+        ? `${(absS * 1e3).toFixed(2)} ms`
+        : `${(absS * 1e6).toFixed(2)} µs`;
+    reasons.push({
+      code: 'GAP_JUMP_S',
+      label: `Post-Gap Clock Jump = ${formatted}`,
+      value: +(absS * 1e6).toFixed(2),
+      unit: 'us',
+      passed: !firedSet.has('gap_jump'),
     });
   }
 
@@ -203,6 +221,7 @@ export function adaptBackendSite(rec: BackendVerdictRecord): SiteTelemetry {
     checks_used: rawChecksUsed,
     holdover_measured: holdoverMeasured,
     osc: rec.osc,
+    gap_jump_s: rec.gap_jump_s ?? null,
     reasons,
     n95_minutes: n95,
     n95_uncertainty_minutes: n95Unc,
@@ -426,7 +445,7 @@ export async function resetBackendScenario(
       time_error: null,
       cn0_std: REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz,
       pos_jump: REAL_TG_SFMC_RESULTS.posJumpCleanMedianM,
-      osnma_ok: 1,
+      osnma_ok: null,
       fix: true,
       sats: 11,
       lat: 50.4501,
@@ -441,7 +460,7 @@ export async function resetBackendScenario(
       time_error: null,
       cn0_std: REAL_TG_SFMC_RESULTS.cn0StdCleanDbHz,
       pos_jump: 3.1,
-      osnma_ok: 1,
+      osnma_ok: null,
       fix: true,
       sats: 10,
       lat: 46.4895,
@@ -485,6 +504,7 @@ export function buildWazuhSiemPayload(site: SiteTelemetry) {
       const c = r.code.toLowerCase();
       if (c.includes('osnma')) return 'osnma_fail';
       if (c.includes('time_jump')) return 'time_jump';
+      if (c.includes('gap_jump')) return 'gap_jump';
       if (c.includes('cn0')) return 'cn0_uniform';
       if (c.includes('pos') || c.includes('jump')) return 'position_jump';
       if (c.includes('cusum') || c.includes('clock') || c.includes('delay')) {
@@ -514,5 +534,7 @@ export function buildWazuhSiemPayload(site: SiteTelemetry) {
     reasons: Array.from(new Set(contractReasons)),
     holdover_min: holdoverMin,
     checks_used: checksUsed,
+    gap_jump_s: site.gap_jump_s ?? null,
+    osc: site.osc ?? 'ocxo',
   };
 }
