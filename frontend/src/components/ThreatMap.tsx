@@ -400,7 +400,7 @@ export const ThreatMap: React.FC<ThreatMapProps> = ({
               <div className="flex items-center justify-between gap-2 pb-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#C084FC]">
                   <Cpu weight="duotone" className="h-3.5 w-3.5" />
-                  <span>Телеметрія · Вузли</span>
+                  <span>{lang === 'en' ? 'Telemetry · Nodes' : 'Телеметрія · Вузли'}</span>
                 </div>
                 <span className="font-mono text-[10px] text-[#9E95B3]">
                   {filteredSites.length}/{sites.length}
@@ -410,11 +410,11 @@ export const ThreatMap: React.FC<ThreatMapProps> = ({
               <div className="mb-2 flex flex-wrap gap-1">
                 {(
                   [
-                    { id: 'all', label: 'Усі' },
-                    { id: 'grid', label: 'Енерго' },
-                    { id: 'telecom', label: '5G' },
-                    { id: 'port', label: 'Порти' },
-                    { id: 'sensor', label: 'Сенсор' },
+                    { id: 'all', label: t.navAll },
+                    { id: 'grid', label: t.navGrid },
+                    { id: 'telecom', label: t.navTelecom },
+                    { id: 'port', label: t.navPort },
+                    { id: 'sensor', label: t.navSensor },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -523,7 +523,7 @@ export const ThreatMap: React.FC<ThreatMapProps> = ({
                         {site.osnma_authenticated === undefined
                           ? 'NO DATA'
                           : site.osnma_authenticated
-                          ? 'OK (тест)'
+                          ? (lang === 'en' ? 'OK (test)' : 'OK (тест)')
                           : 'FAIL ✗'}
                       </span>
                     </button>
@@ -539,7 +539,7 @@ export const ThreatMap: React.FC<ThreatMapProps> = ({
               <div className="flex items-center justify-between gap-2 pb-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#C084FC]">
                   <ChartLineUp weight="duotone" className="h-3.5 w-3.5" />
-                  <span>Метрики · TG_SFMC</span>
+                  <span>{lang === 'en' ? 'Metrics · TG_SFMC' : 'Метрики · TG_SFMC'}</span>
                 </div>
                 <span className="font-mono text-[10px] text-[#10B981]">
                   {REAL_TG_SFMC_RESULTS.totalSec} s
@@ -548,15 +548,15 @@ export const ThreatMap: React.FC<ThreatMapProps> = ({
 
               <div className="mb-2.5 grid grid-cols-2 gap-1.5 font-mono text-[10.5px]">
                 <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5">
-                  <div className="text-[9.5px] text-[#9E95B3]">Вердикт FGI</div>
+                  <div className="text-[9.5px] text-[#9E95B3]">{lang === "en" ? "FGI Verdict" : "Вердикт FGI"}</div>
                   <div className="font-bold text-[#F59E0B]">
-                    {REAL_TG_SFMC_RESULTS.attackSuspectSec} с suspect
+                    {REAL_TG_SFMC_RESULTS.attackSuspectSec}{lang === 'en' ? ' s suspect' : ' с suspect'}
                   </div>
                 </div>
                 <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5">
-                  <div className="text-[9.5px] text-[#9E95B3]">Позиція</div>
+                  <div className="text-[9.5px] text-[#9E95B3]">{lang === "en" ? "Position" : "Позиція"}</div>
                   <div className="font-bold text-[#F7F5FF]">
-                    {REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} м (0/95 FAR)
+                    {REAL_TG_SFMC_RESULTS.posJumpAttackMedianM} {lang === 'en' ? 'm' : 'м'} (0/95 FAR)
                   </div>
                 </div>
               </div>
@@ -580,7 +580,7 @@ export const ThreatMap: React.FC<ThreatMapProps> = ({
                   className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-transparent px-2.5 py-1.5 text-[11px] font-semibold text-[#9E95B3] transition-colors hover:border-white/35 hover:text-white cursor-pointer"
                 >
                   <ArrowCounterClockwise className="h-3.5 w-3.5" />
-                  <span>Скинути</span>
+                  <span>{lang === 'en' ? 'Reset' : 'Скинути'}</span>
                 </button>
               </div>
             </>

@@ -105,7 +105,7 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
       : activePage === 'osnma'
       ? 'Galileo OSNMA'
       : activePage === 'analytics'
-      ? 'Метрики FGI'
+      ? lang === 'en' ? 'FGI Metrics' : 'Метрики FGI'
       : 'SOC & SIEM';
 
   const hasUntrusted = sites.some((s) => s.status === 'untrusted');
@@ -116,7 +116,7 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
       <button
         type="button"
         onClick={onToggleCollapse}
-        title={`Розгорнути: ${railLabel}`}
+        title={lang === "en" ? `Expand: ${railLabel}` : `Розгорнути: ${railLabel}`}
         className="lux-surface group flex h-full w-full flex-col items-center justify-between rounded-2xl px-1.5 py-4 text-[#9E95B3] transition-all duration-200 hover:border-[#C084FC]/50 hover:bg-[#19122A] hover:text-[#F7F5FF] cursor-pointer"
       >
         <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-[#C084FC] transition-all group-hover:border-[#C084FC]/50 group-hover:bg-[#A855F7]/20">
@@ -148,8 +148,8 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
       <button
         type="button"
         onClick={onToggleCollapse}
-        title="Згорнути панель"
-        aria-label="Згорнути панель"
+        title={lang === "en" ? "Collapse panel" : "Згорнути панель"}
+        aria-label={lang === "en" ? "Collapse panel" : "Згорнути панель"}
         className="absolute right-3 top-3 z-20 flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-[#9E95B3] transition-colors hover:border-[#C084FC]/50 hover:bg-[#A855F7]/15 hover:text-white cursor-pointer"
       >
         <CaretLeft weight="bold" className="h-3.5 w-3.5" />
@@ -303,7 +303,7 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
                   <span>Galileo OSNMA (EU Space)</span>
                 </div>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-[#9E95B3]">
-                  Єдиний відкритий супутниковий стандарт із криптографічним підписом часу та ефемерид.
+                  {lang === 'en' ? 'The only open satellite standard with cryptographic authentication of time and ephemeris.' : 'Єдиний відкритий супутниковий стандарт із криптографічним підписом часу та ефемерид.'}
                 </p>
               </div>
             </motion.div>
@@ -328,9 +328,9 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
                 </div>
                 {(
                   [
-                    { id: 'conservative', title: 'Консервативний', meta: 'cusum_h = 12' },
-                    { id: 'balanced', title: 'Штатний (PR #18)', meta: '0.26 FAR/d' },
-                    { id: 'sensitive', title: 'Підвищений', meta: 'гейт 6σ' },
+                    { id: 'conservative', title: lang === 'en' ? 'Conservative' : 'Консервативний', meta: 'cusum_h = 12' },
+                    { id: 'balanced', title: lang === 'en' ? 'Standard (PR #18)' : 'Штатний (PR #18)', meta: '0.26 FAR/d' },
+                    { id: 'sensitive', title: lang === 'en' ? 'High Gate' : 'Підвищений', meta: lang === 'en' ? '6σ gate' : 'гейт 6σ' },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -356,7 +356,7 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
 
               <div className="space-y-2">
                 <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#6B6280]">
-                  Сценарії (TG_SFMC + моделі)
+                  {lang === 'en' ? 'Scenarios (TG_SFMC + models)' : 'Сценарії (TG_SFMC + моделі)'}
                 </div>
                 {scenarios.map((sc) => (
                   <button
@@ -399,7 +399,7 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
               <div className="lux-well rounded-xl p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#F7F5FF]">
-                    Джерело даних
+                    {lang === 'en' ? 'Data Source' : 'Джерело даних'}
                   </span>
                   <button
                     type="button"
@@ -436,9 +436,9 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
               <div className="flex gap-1.5">
                 {(
                   [
-                    { id: 'all', label: `Усі (${events.length})` },
-                    { id: 'critical', label: 'Критичні' },
-                    { id: 'warning', label: 'Підозрілі' },
+                    { id: 'all', label: `${lang === 'en' ? 'All' : 'Усі'} (${events.length})` },
+                    { id: 'critical', label: lang === 'en' ? 'Critical' : 'Критичні' },
+                    { id: 'warning', label: lang === 'en' ? 'Suspicious' : 'Підозрілі' },
                   ] as const
                 ).map((f) => (
                   <button
@@ -459,13 +459,13 @@ export const LeftPageSidebar: React.FC<LeftPageSidebarProps> = ({
 
               <div className="lux-well rounded-xl p-3 space-y-2">
                 <div className="text-[11px] font-bold text-[#F7F5FF]">
-                  Плейбук SOC (MITRE T0857)
+                  {lang === 'en' ? 'SOC Playbook (MITRE T0857)' : 'Плейбук SOC (MITRE T0857)'}
                 </div>
                 {[
-                  '1. Перевірити Galileo OSNMA ADKD#4',
-                  '2. Перейти на локальний OCXO/RTC',
-                  '3. Зафіксувати вікно запасу N₉₅',
-                  '4. Звірити сусідні вузли ISAC',
+                  lang === 'en' ? '1. Verify Galileo OSNMA / checks_used' : '1. Перевірити Galileo OSNMA / checks_used',
+                  lang === 'en' ? '2. Switch to local OCXO/RTC holdover' : '2. Перейти на локальний OCXO/RTC',
+                  lang === 'en' ? '3. Lock autonomous N₉₅ holdover window' : '3. Зафіксувати вікно запасу N₉₅',
+                  lang === 'en' ? '4. Cross-check neighboring ISAC nodes' : '4. Звірити сусідні вузли ISAC',
                 ].map((step) => (
                   <div
                     key={step}

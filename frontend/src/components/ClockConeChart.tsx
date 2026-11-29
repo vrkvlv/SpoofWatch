@@ -24,10 +24,12 @@ export const ClockConeChart: React.FC<ClockConeChartProps> = ({
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#A855F7]/25 bg-[#090711] px-6 py-10 text-center">
         <div className="font-mono text-sm font-bold text-[#F7F5FF]">
-          N₉₅: немає даних
+          {lang === 'en' ? 'N₉₅: no data' : 'N₉₅: немає даних'}
         </div>
         <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#9E95B3]">
-          Сервер не надав виміряний запас автономності (потрібен локальний годинник і ≥ 60 с чистого GNSS-часу для калібрування Калмана).
+          {lang === 'en'
+            ? 'Server returned no measured holdover margin (requires a local clock and ≥ 60 s of clean GNSS time for Kalman calibration).'
+            : 'Сервер не надав виміряний запас автономності (потрібен локальний годинник і ≥ 60 с чистого GNSS-часу для калібрування Калмана).'}
         </p>
       </div>
     );

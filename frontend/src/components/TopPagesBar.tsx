@@ -110,7 +110,7 @@ export const TopPagesBar: React.FC<TopPagesBarProps> = ({
             <button
               type="button"
               onClick={() => { setSimOpen((v) => { if (v) setInfoOpen(false); return !v; }); }}
-              title={simOpen ? 'Сховати панель симуляції' : 'Відкрити симуляцію атаки'}
+              title={lang === 'en' ? (simOpen ? 'Hide simulation controls' : 'Open attack simulation') : (simOpen ? 'Сховати панель симуляції' : 'Відкрити симуляцію атаки')}
               className={cn(
                 'relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer',
                 simOpen
@@ -141,7 +141,7 @@ export const TopPagesBar: React.FC<TopPagesBarProps> = ({
                     type="button"
                     disabled={isRunningScenario}
                     onClick={() => onRunScenario(selectedScenarioId)}
-                    title={`Запустити: ${currentScenario?.shortLabel ?? selectedScenarioId}`}
+                    title={lang === 'en' ? `Run: ${currentScenario?.shortLabel ?? selectedScenarioId}` : `Запустити: ${currentScenario?.shortLabel ?? selectedScenarioId}`}
                     className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-2.5 text-[11px] font-bold text-black transition-colors hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
                   >
                     <Play weight="fill" className="h-3 w-3 text-[#9333EA]" />
@@ -151,7 +151,7 @@ export const TopPagesBar: React.FC<TopPagesBarProps> = ({
                   <button
                     type="button"
                     onClick={cycleScenario}
-                    title="Змінити сценарій (TG_SFMC / TEXBAT / Meaconing)"
+                    title={lang === "en" ? "Switch scenario (TG_SFMC / TEXBAT / Meaconing)" : "Змінити сценарій (TG_SFMC / TEXBAT / Meaconing)"}
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#9E95B3] transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
                   >
                     <SlidersHorizontal weight="bold" className="h-3.5 w-3.5" />
@@ -160,7 +160,7 @@ export const TopPagesBar: React.FC<TopPagesBarProps> = ({
                   <button
                     type="button"
                     onClick={onReset}
-                    title="Скинути атаку (R)"
+                    title={lang === "en" ? "Reset attack (R)" : "Скинути атаку (R)"}
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#9E95B3] transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
                   >
                     <ArrowCounterClockwise weight="bold" className="h-3.5 w-3.5" />
@@ -169,7 +169,7 @@ export const TopPagesBar: React.FC<TopPagesBarProps> = ({
                   <button
                     type="button"
                     onClick={() => setInfoOpen((v) => !v)}
-                    title="Пояснення симуляції та режимів"
+                    title={lang === "en" ? "Simulation & mode info" : "Пояснення симуляції та режимів"}
                     className={cn(
                       'flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer',
                       infoOpen
@@ -181,7 +181,7 @@ export const TopPagesBar: React.FC<TopPagesBarProps> = ({
                   </button>
 
                   <span
-                    title={useMock ? 'Офлайн-режим (MOCK)' : 'Живий сервер (LIVE API)'}
+                    title={lang === 'en' ? (useMock ? 'Offline mode (MOCK)' : 'Live server (LIVE API)') : (useMock ? 'Офлайн-режим (MOCK)' : 'Живий сервер (LIVE API)')}
                     className={cn(
                       'ml-0.5 h-2 w-2 shrink-0 rounded-full',
                       useMock ? 'bg-[#9E95B3]' : 'bg-[#10B981]'
@@ -203,7 +203,7 @@ export const TopPagesBar: React.FC<TopPagesBarProps> = ({
               >
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
                   <span className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-[#C084FC]">
-                    Панель тестування атак
+                    {lang === 'en' ? 'Attack Test Panel' : 'Панель тестування атак'}
                   </span>
                   <span
                     className={cn(
@@ -219,7 +219,7 @@ export const TopPagesBar: React.FC<TopPagesBarProps> = ({
 
                 <div className="mt-2.5 space-y-2 text-[11.5px] leading-relaxed text-[#9E95B3]">
                   <p>
-                    <strong className="text-[#F7F5FF]">Обраний сценарій:</strong>{' '}
+                    <strong className="text-[#F7F5FF]">{lang === "en" ? "Selected scenario:" : "Обраний сценарій:"}</strong>{' '}
                     {currentScenario?.shortLabel}
                   </p>
                   <p className="text-[11px] text-[#9E95B3]/90">
@@ -227,15 +227,15 @@ export const TopPagesBar: React.FC<TopPagesBarProps> = ({
                   </p>
                   <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] px-2.5 py-2 text-[10.5px] space-y-1">
                     <div>
-                      <strong className="text-[#10B981]">● LIVE API:</strong> шле реальні{' '}
-                      <code className="font-mono text-[#F7F5FF]">POST /measurements</code> у FastAPI та{' '}
+                      <strong className="text-[#10B981]">● LIVE API:</strong> {lang === 'en' ? 'sends real' : 'шле реальні'}{' '}
+                      <code className="font-mono text-[#F7F5FF]">POST /measurements</code> {lang === 'en' ? 'to FastAPI &' : 'у FastAPI та'}{' '}
                       <code className="font-mono text-[#F7F5FF]">math/detector.py</code>.
                     </div>
                     <div>
-                      <strong className="text-[#9E95B3]">● MOCK:</strong> офлайн-показ у браузері без сервера.
+                      <strong className="text-[#9E95B3]">● MOCK:</strong> {lang === 'en' ? 'offline browser demo without backend.' : 'офлайн-показ у браузері без сервера.'}
                     </div>
                     <div className="pt-0.5 text-[#6B6280]">
-                      Кнопки: ▶ запуск · ⇄ вибір сценарію · ↺ скидання (R).
+                      {lang === 'en' ? 'Controls: ▶ run · ⇄ cycle scenario · ↺ reset (R).' : 'Кнопки: ▶ запуск · ⇄ вибір сценарію · ↺ скидання (R).'}
                     </div>
                   </div>
                 </div>

@@ -194,7 +194,7 @@ export function adaptBackendSite(rec: BackendVerdictRecord): SiteTelemetry {
     status === 'untrusted'
       ? n95 !== null
         ? `GNSS compromised (${(rec.p_attack * 100).toFixed(0)}%). Switch to holdover clock — N95 = ${n95.toFixed(1)} min.`
-        : `GNSS compromised (${(rec.p_attack * 100).toFixed(0)}%). Switch to holdover clock (N95: немає даних — потрібно ≥60 с чистого часу).`
+        : `GNSS compromised (${(rec.p_attack * 100).toFixed(0)}%). Switch to holdover clock (N95: no data — requires ≥60 s of clean time).`
       : status === 'suspicious'
       ? 'Suspicious GNSS telemetry or blind seconds (no_data). Arm local holdover oscillator.'
       : 'GNSS timing verified by SpoofWatch detector. Normal discipline locked.';
