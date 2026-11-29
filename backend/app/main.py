@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +17,8 @@ from backend.siem.wazuh import send_to_wazuh
 DEFAULT_OSCILLATOR = "ocxo"
 DEFAULT_SECTOR = "energy"
 MAX_EVENTS_HISTORY = 100
+ALLOWED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+STATE_FILE = Path(__file__).resolve().parents[1] / "state.json"
 
 app = FastAPI(
     title="SpoofWatch Backend API",
@@ -23,10 +26,9 @@ app = FastAPI(
     version="0.1.0",
 )
 
-# TODO: change to frontend origin 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -54,6 +56,27 @@ sites_state = {}  # site_id -> last state
 events_log = []   # list of alerts
 
 
+def load_state():
+    """Called at startup; loads saved sites_state and events_log from disk."""
+    if not STATE_FILE.exists():
+        return
+    try:
+        data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        sites_state.update(data.get("sites_state", {}))
+        events_log.extend(data.get("events_log", [])[:MAX_EVENTS_HISTORY])
+    except Exception as exc:
+        print(f"[STATE] Failed to load state: {exc}")
+
+
+def save_state():
+    """Called by receive_measurement; saves sites_state and events_log to disk."""
+    try:
+        payload = {"sites_state": sites_state, "events_log": events_log[:MAX_EVENTS_HISTORY]}
+        STATE_FILE.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    except Exception as exc:
+        print(f"[STATE] Failed to save state: {exc}")
+
+
 def get_or_create_detector(site_id, osc, sector):
     """Called by receive_measurement; gets or creates a detector for the site"""
     if site_id not in detectors:
@@ -71,6 +94,9 @@ def send_alert(site_id, verdict):
     print(f"[SIEM] Sent to Wazuh ({sent}): {alert_payload}")
 
 
+load_state()
+
+
 # API routes
 @app.get("/health")
 def health_check():
@@ -82,6 +108,8 @@ def health_check():
 def receive_measurement(data: MeasurementIn):
     """Runs detector step, updates site state, triggers SIEM alert if needed."""
     prev = sites_state.get(data.site_id, {})
+    prev_verdict = prev.get("verdict", "trust")
+
     effective_sector = data.sector or prev.get("sector") or DEFAULT_SECTOR
     effective_name = data.site_name if data.site_name else prev.get("site_name", "")
     effective_lat = data.lat if data.lat is not None else prev.get("lat")
@@ -109,11 +137,12 @@ def receive_measurement(data: MeasurementIn):
     }
     sites_state[data.site_id] = site_record
 
-    if verdict["verdict"] != "trust":
+    if verdict["verdict"] != "trust" and verdict["verdict"] != prev_verdict:
         events_log.insert(0, site_record)
         del events_log[MAX_EVENTS_HISTORY:]
         send_alert(data.site_id, verdict)
 
+    save_state()
     return {"ok": True, "site": site_record}
 
 

@@ -104,30 +104,35 @@ docker compose exec wazuh.manager /var/ossec/bin/wazuh-control restart
 
 ## 3. End-to-End Verification
 
-Send a simulated GNSS spoofing measurement to the backend:
+Warm up the Kalman clock filter with 10 nominal measurements, then send a simulated GNSS spoofing packet:
 
 ```bash
-curl -s -X POST http://127.0.0.1:8000/measurements \
+for i in {1..10}; do
+  curl -s -X POST http://127.0.0.1:8000/measurements \
+    -H "Content-Type: application/json" \
+    -d '{"site_id":"substation-kyiv-01","site_name":"Substation Kyiv-01","sector":"energy","time_error":8e-8,"cn0_std":3.4,"pos_jump":3.2,"osnma_ok":null,"lat":50.4501,"lon":30.5234}' > /dev/null
+done && curl -s -X POST http://127.0.0.1:8000/measurements \
   -H "Content-Type: application/json" \
-  -d '{
-    "site_id": "substation-kyiv-01",
-    "seq": 128,
-    "gnss_utc": "2023-10-03T14:21:50Z",
-    "time_error": 0.0080374,
-    "cn0_std": 3.30,
-    "pos_jump": 65.56,
-    "osnma_ok": null,
-    "fix": true,
-    "sats": 11,
-    "lat": 60.18226,
-    "lon": 24.82844,
-    "sector": "energy"
-  }'
+  -d '{"site_id":"substation-kyiv-01","seq":128,"gnss_utc":"2023-10-03T14:21:50Z","time_error":0.0080374,"cn0_std":0.6,"pos_jump":65.56,"osnma_ok":0,"fix":true,"sats":11,"lat":50.4501,"lon":30.5234,"sector":"energy"}'
 ```
 
-1. **Backend console** logs: `[SIEM] Sent to Wazuh (True): {'site': 'substation-kyiv-1', 'verdict': 'distrust', ...}`
-2. **Wazuh Dashboard** (`https://localhost` → **Threat Hunting** → **Events**, filter `rule.groups:spoofwatch`) displays a **Level 12** alert (`Rule 100502`):
-   `SpoofWatch: GNSS SPOOFING, DISTRUST at site substation-kyiv-1, p_attack=0.977600, holdover 0 min`
+1. **Backend console** logs: `[SIEM] Sent to Wazuh (True): {'site': 'substation-kyiv-01', 'verdict': 'distrust', 'p_attack': 1.0, ...}`
+2. **Wazuh Dashboard** (`https://localhost` → Threat Hunting → Events, filter `rule.groups:spoofwatch`) displays a Level 12 alert (`Rule 100502`):`SpoofWatch: GNSS SPOOFING, DISTRUST at site substation-kyiv-01, p_attack=1.000000, holdover 3.9 min`
+
+---
+#### Backend tests
+```
+python -m pytest -v backend/tests/test_api.py
+```
+
+---
+### Wazuh SIEM proof
+
+![Wazuh SIEM Level 12 Alert Proof](docs/wazuh_alert_proof.png)
+
+Verified indexed alert in `wazuh-alerts-4.x-2026.11.29` (`id: 1795948159.241`, `decoder.name: json`, `rule.id: 100502`, `rule.level: 12`):
+- `full_log`: `{"site":"substation-kyiv-01","verdict":"distrust","p_attack":1.0,"reasons":["osnma_fail","cn0_uniform","position_jump","cusum_alarm"],"holdover_min":3.9,"app":"spoofwatch"}`
+- `rule.description`: `SpoofWatch: GNSS SPOOFING, DISTRUST at site substation-kyiv-01, p_attack=1, holdover 3.900000 min`
 
 ---
 
