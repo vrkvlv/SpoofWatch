@@ -15,6 +15,8 @@ GATE_GIVE_UP = 5    # after this many rejected in a row, the clock really did mo
 RELEASE_S = 60      # calm seconds needed to leave distrust (stops the verdict flapping)
 INIT_S = 10         # time measurements fitted with a straight line to start the clock state
 GAP_RESET_S = 10    # blind seconds after which the clock state is no longer believed
+GAP_Z = 6.0         # reacquired clock further than this from the pre-gap prediction: jump
+GAP_HOLD_S = 60     # seconds the reacquisition check keeps reporting its result
 CUSUM_H = 12.0      # operating point from experiments.py 5.2: 0.26 +/- 0.15 false alarms per
                     # day. The old default of 8 gave about 10 a day, so the number on the
                     # slide described a detector we were not running.
@@ -70,6 +72,11 @@ class Detector:
         self.verdict = "trust"             # the held verdict, with hysteresis
         self.calm_streak = 0               # consecutive calm seconds while holding a verdict
         self.held_n95 = None               # N95 as computed when distrust began
+        self.gap_pred = None               # clock predicted across a gap, awaiting comparison
+        self.gap_s = 0                     # length of that gap, s
+        self.gap_fired = None              # result of the reacquisition check: True/False/None
+        self.gap_offset = None             # time step found across the gap, s
+        self.gap_hold = 0                  # seconds left of reporting that result
 
     def start_clock(self, time_error):
         """Starts the clock state from a straight line fitted to the first INIT_S
@@ -96,10 +103,70 @@ class Detector:
         # scatter around the fitted line, floored at the measurement noise
         residual_var = max(float(np.var(y - (intercept + slope * t), ddof=2)), self.r_gnss)
         n = len(t)
-        var_slope = residual_var * 12 / (n * (n * n - 1)) + self.Q[0, 0]
+        # Variance of the slope of a least-squares line through n points one second apart.
+        # The frequency noise of the clock over those n seconds is Q[1, 1]; the earlier
+        # version added Q[0, 0] here, which is a phase variance and on a receiver with a
+        # fitted q1 is ~1e-16, i.e. a starting frequency uncertainty of 15 ns/s. That made
+        # the clock state so vague that a 1.2 us step across a gap sat inside 1.3 sigma of
+        # the prediction and no comparison could ever flag it.
+        var_slope = residual_var * 12 / (n * (n * n - 1)) + self.Q[1, 1]
         self.P = np.diag([residual_var, var_slope])
         self.P_before = self.P.copy()
         self.started = True
+        if self.gap_pred is not None:
+            self.compare_across_gap()
+
+    def compare_across_gap(self):
+        """Compares the clock measured after a loss of lock with what the clock model
+        predicted through it. This is the only check that sees a time attack which happens
+        while the receiver has no fix.
+
+        Why it is needed: after GAP_RESET_S blind seconds step() stops believing the old
+        clock state and measures it again, because a receiver re-solves its clock bias on
+        reacquisition and predicting straight through a gap made honest reacquisitions read
+        as attacks. The cost of that was silence in the opposite case. On the TEXBAT ds3
+        259 s run the receiver loses lock for 65 s (seconds 131-195) and comes back 1.22 us
+        away from the pre-gap model, then drifts a further +17 ns/s against -0.1 ns/s
+        before - past the 1 us energy tolerance, with time_jump and cusum_alarm both quiet,
+        because each of them only looks one second back and the new state had already
+        absorbed the shift.
+
+        What the model can explain over a 65 s gap is ~0.1 us (q1 = 2.3e-16 fitted on that
+        receiver); the deterministic part is 65 s x -0.1 ns/s = -7 ns. So the comparison is
+        a z-score, not a fixed threshold: the longer the outage, the larger a step has to be
+        before we call it one.
+
+        Two residuals, because they fail differently: a receiver re-solving its clock bias
+        moves the phase and leaves the frequency alone, so the frequency residual is the
+        one a receiver quirk cannot produce. Either firing is enough.
+
+        The kept prediction is only ever taken from a clock state that was started and
+        believed - the stash in step() is guarded by self.started - so a receiver that
+        drops out again before it has given us INIT_S clean seconds does not overwrite it
+        with a state fitted on who knows what. That is what the FGI run does: 11 blind
+        seconds, 7 with a fix, 13 blind again, and the one comparison spans all 43 s.
+
+        Returns the two z-scores, or None if no comparison was made (the caller is
+        start_clock, which ignores them; replay and experiments print them).
+        Called by: start_clock, once the post-gap clock state is fitted.
+        Calls: numpy."""
+        x_pred, P_pred = self.gap_pred
+        self.gap_pred = None
+        if 1.96 * np.sqrt(P_pred[0, 0]) >= self.tol:
+            # The prediction is already vaguer than the tolerance we are protecting - this
+            # is N95 expiring. Past that point the clock model cannot tell a 1 us step from
+            # its own uncertainty, and saying nothing is the honest answer.
+            return
+
+        d_time = float(self.x[0] - x_pred[0])
+        d_freq = float(self.x[1] - x_pred[1])
+        z_time = d_time / np.sqrt(P_pred[0, 0] + self.P[0, 0])
+        z_freq = d_freq / np.sqrt(P_pred[1, 1] + self.P[1, 1])
+
+        self.gap_fired = bool(abs(z_time) > GAP_Z or abs(z_freq) > GAP_Z)
+        self.gap_offset = d_time
+        self.gap_hold = GAP_HOLD_S
+        return z_time, z_freq
 
     def step(self, time_error, cn0_std, pos_jump, osnma_ok):
         """Processes one second of measurements, returns a verdict dict.
@@ -112,6 +179,17 @@ class Detector:
         cn0_std = measured(cn0_std)
         pos_jump = measured(pos_jump)
         osnma_ok = measured(osnma_ok, no_data=(OSNMA_NO_DATA,))
+
+        if self.gap_pred is not None:
+            # The clock we stopped believing keeps being propagated beside the live filter,
+            # one second per step whether or not this second had a measurement, so it stays
+            # aligned with the epoch the post-gap line fit will land on.
+            self.gap_pred = kalman_predict(*self.gap_pred, self.F, self.Q)
+            self.gap_s += 1          # how far the kept prediction has been carried, s
+        if self.gap_hold:
+            self.gap_hold -= 1
+            if not self.gap_hold:
+                self.gap_fired, self.gap_offset = None, None
 
         if time_error is None:
             self.x, self.P = kalman_predict(self.x, self.P, self.F, self.Q)
@@ -132,6 +210,11 @@ class Detector:
             # time was never touched. After a long blind stretch we admit we no longer know
             # the clock and measure it again.
             if self.blind >= GAP_RESET_S and self.started:
+                # Keep what the old state predicts for this second before dropping it:
+                # compare_across_gap is the only thing that will ever see a step that
+                # happened while the receiver was blind.
+                self.gap_pred = kalman_predict(self.x, self.P, self.F, self.Q)
+                self.gap_s = self.blind + 1    # from the last trusted fix to this second
                 self.started, self.init_fixes, self.time_fixes = False, [], 0
                 self.s_up = self.s_down = 0.0
             self.blind = 0
@@ -182,16 +265,23 @@ class Detector:
             "cn0_uniform":   None if cn0_std is None else cn0_std < self.cn0_uniform_db,
             "position_jump": None if pos_jump is None else pos_jump > self.pos_jump_m,
             "cusum_alarm":   cusum_alarm,
+            "gap_jump":      self.gap_fired,
         }
         checks_used = [k for k, v in fired.items() if v is not None]
         p = attack_probability(fired)
+        reasons = [k for k, v in fired.items() if v]
 
-        if not checks_used:        # nothing measurable this second: never show green
-            raw, reasons = "suspect", ["no_data"]
+        # gap_jump describes the clock as it came back from the last outage, not this
+        # second, and it keeps answering for GAP_HOLD_S seconds. So it does not count
+        # towards "did this second measure anything": without this, a blind second inside
+        # that minute had a check with data, lost its no_data reason, and a site that was
+        # green stayed green with nothing being measured at all.
+        measured_now = [k for k in checks_used if k != "gap_jump"]
+        if not measured_now:       # nothing measurable this second: never show green
+            raw, reasons = "suspect", reasons + ["no_data"]
         else:
             raw = ("trust" if p < P_SUSPECT else
                    "suspect" if p < P_DISTRUST else "distrust")
-            reasons = [k for k, v in fired.items() if v]
 
         # Hysteresis. Without it the verdict flaps every second (CUSUM resets after firing,
         # so the next second often reads clean) and the substation mock-up restarts its N95
@@ -215,6 +305,7 @@ class Detector:
                 "p_attack": round(float(p), 4),
                 "verdict": self.verdict, "reasons": reasons,
                 "holdover_min": self.held_n95, "checks_used": checks_used,
+                "gap_jump_s": None if self.gap_offset is None else round(self.gap_offset, 12),
                 "osc": self.osc}
 
 
@@ -223,7 +314,8 @@ def siem_alert(site, result):
     Called by: the server when verdict != trust. Calls: nothing."""
     return {"site": site, "verdict": result["verdict"], "p_attack": result["p_attack"],
             "reasons": result["reasons"], "holdover_min": result["holdover_min"],
-            "checks_used": result["checks_used"], "osc": result["osc"]}
+            "checks_used": result["checks_used"], "gap_jump_s": result["gap_jump_s"],
+            "osc": result["osc"]}
 
 
 if __name__ == "__main__":

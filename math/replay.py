@@ -112,12 +112,17 @@ def replay(path, osc, sector, attack_start=None, verbose=False, **thresholds):
     Called by: __main__. Calls: load_track, Detector.step, siem_alert."""
     det = Detector(osc=osc, sector=sector, **{k: v for k, v in thresholds.items() if v})
     counts, blind, first_alarm, first_distrust = {}, 0, None, None
-    holdovers, alarm_example = [], None
+    holdovers, alarm_example, gaps = [], None, []
 
     for second, row, is_blind in load_track(path):
         blind += is_blind
+        pending = det.gap_pred is not None
         result = det.step(row["time_error_s"], row["cn0_std"],
                           row["pos_jump_m"], row["osnma_ok"])
+        if pending and det.gap_pred is None and det.gap_hold:
+            # the clock has been measured again and compared with what the model predicted
+            gaps.append((second, det.gap_s, result["gap_jump_s"],
+                         "gap_jump" in result["reasons"]))
         counts[result["verdict"]] = counts.get(result["verdict"], 0) + 1
         if result["holdover_min"] is not None:
             holdovers.append(result["holdover_min"])
@@ -143,6 +148,10 @@ def replay(path, osc, sector, attack_start=None, verbose=False, **thresholds):
               f"min {min(holdovers):.1f} min, max {max(holdovers):.1f} min")
     else:
         print("holdover: never reported (clock state never settled long enough)")
+    for second, gap_s, offset, fired in gaps:
+        print(f"clock remeasured at second {second} after {gap_s} s without a trusted fix: "
+              f"{offset * 1e9:+.0f} ns from the model -> "
+              f"{'TIME JUMP' if fired else 'consistent, no alarm'}")
     if alarm_example:
         print(f"first SIEM alert: {alarm_example}")
 

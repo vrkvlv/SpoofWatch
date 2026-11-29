@@ -16,9 +16,10 @@
     "z":            { "type": ["number", "null"], "description": "clock surprise in sigmas (Kalman residual); null when there is no time measurement" },
     "p_attack":     { "type": "number", "minimum": 0, "maximum": 1, "description": "probability of attack from the checks that had data" },
     "verdict":      { "type": "string", "enum": ["trust", "suspect", "distrust"], "description": "trust: p < 0.30; suspect: 0.30-0.90 or no data at all; distrust: p >= 0.90" },
-    "reasons":      { "type": "array", "items": { "type": "string", "enum": ["osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm", "no_data"] }, "description": "checks that fired this second" },
+    "reasons":      { "type": "array", "items": { "type": "string", "enum": ["time_jump", "osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm", "gap_jump", "no_data"] }, "description": "checks that fired this second" },
     "holdover_min": { "type": ["number", "null"], "description": "min, N95 holdover on the local clock; only when verdict = distrust and after 60 s of trusted time, else null" },
-    "checks_used":  { "type": "array", "items": { "type": "string", "enum": ["osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm"] }, "description": "checks that had data this second. UI: a check NOT in this list is 'no data', never 'passed'" }
+    "checks_used":  { "type": "array", "items": { "type": "string", "enum": ["time_jump", "osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm", "gap_jump"] }, "description": "checks that had data this second. UI: a check NOT in this list is 'no data', never 'passed'. gap_jump is the exception to 'this second': it answers for the 60 s after the receiver came back from a loss of lock, and a second whose only entry is gap_jump measured nothing itself - it also carries no_data" },
+    "gap_jump_s":   { "type": ["number", "null"], "description": "s, signed step of the clock across the last loss of lock (measured minus what the clock model predicted through it); null outside the 60 s after a reacquisition. |gap_jump_s| above the sector tolerance (1 us energy, 1.5 us telecom) means the time being served is already out of budget, whatever p_attack says" }
   },
   "example": {
     "site_id": "substation-kyiv-01",
@@ -34,6 +35,7 @@
     "verdict": "distrust",
     "reasons": ["position_jump", "cusum_alarm"],
     "holdover_min": 10.2,
-    "checks_used": ["cn0_uniform", "position_jump", "cusum_alarm"]
+    "checks_used": ["cn0_uniform", "position_jump", "cusum_alarm"],
+    "gap_jump_s": null
   }
 }
