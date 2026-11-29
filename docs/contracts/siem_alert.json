@@ -12,7 +12,8 @@
     "reasons":      { "type": "array", "items": { "type": "string", "enum": ["time_jump", "osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm", "gap_jump", "no_data"] } },
     "holdover_min": { "type": ["number", "null"], "description": "min, N95 holdover on the local clock; null if not yet known" },
     "checks_used":  { "type": "array", "items": { "type": "string", "enum": ["time_jump", "osnma_fail", "cn0_uniform", "position_jump", "cusum_alarm", "gap_jump"] } },
-    "gap_jump_s":   { "type": ["number", "null"], "description": "s, signed step of the clock across the last loss of lock; null outside the 60 s after a reacquisition. Above the sector tolerance the served time is out of budget regardless of p_attack - worth its own SOC step" }
+    "gap_jump_s":   { "type": ["number", "null"], "description": "s, signed step of the clock across the last loss of lock; null outside the 60 s after a reacquisition. Above the sector tolerance the served time is out of budget regardless of p_attack - worth its own SOC step" },
+    "osc":          { "type": "string", "enum": ["tcxo", "ocxo", "rubidium"], "description": "local oscillator model the detector assumed for this site (Detector(osc=...)); N95 holdover depends on it. Backend default is ocxo when the measurement does not send osc" }
   },
   "example": {
     "app": "spoofwatch",
@@ -22,6 +23,7 @@
     "reasons": ["gap_jump", "position_jump"],
     "holdover_min": 10.2,
     "checks_used": ["cn0_uniform", "position_jump", "cusum_alarm", "gap_jump"],
-    "gap_jump_s": 1.22e-6
+    "gap_jump_s": 1.22e-6,
+    "osc": "tcxo"
   }
 }
